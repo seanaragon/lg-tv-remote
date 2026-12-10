@@ -206,6 +206,11 @@
     <button class="hbtn power" id="powerBtn" aria-label="Power"><svg class="i"><use href="#i-power"/></svg></button>
   </header>
 
+  <div class="typebar" id="updbar">
+    <span id="updTxt">A new version is ready</span>
+    <button id="updBtn">Update</button>
+  </div>
+
   <div class="typebar" id="typebar">
     <span>The TV wants text</span>
     <button id="tbType"><svg class="i"><use href="#i-kbd"/></svg>Type</button>
@@ -1095,6 +1100,27 @@ applyColor(); speedLabel(); buildSettings(); renderApps(); renderInputs();
 if (NATIVE) NATIVE.setVolumeKeys(S.volKeys);
 setStatus('idle');
 if (S.ip) connect(S.ip); else { openSheet('sheetTv'); startScan(); }
+
+// Android app: check GitHub for a newer build and offer a one-tap update (installs over this one)
+const APK_URL = 'https://github.com/seanaragon/lg-tv-remote/releases/latest/download/TV-Remote.apk';
+function checkUpdate() {
+  if (!NATIVE || !NATIVE.update) return;
+  const mine = +((NATIVE.version() || '').split('.')[2] || 0);
+  fetch('https://api.github.com/repos/seanaragon/lg-tv-remote/releases/latest', { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null).then(j => {
+      const m = j && /(\d+)\.(\d+)\.(\d+)/.exec(j.name || ''); if (!m) return;
+      if (+m[3] > mine) { $('updTxt').textContent = 'Version ' + m[0] + ' is ready'; $('updbar').classList.add('show'); }
+    }).catch(() => {});
+}
+$('updBtn').onclick = () => { buzz(); $('updTxt').textContent = 'Downloading…'; NATIVE.update(APK_URL); };
+window.__update = st => {
+  if (st === 'allow') { $('updTxt').textContent = 'Allow “Install unknown apps”, then tap Update again'; }
+  else if (st === 'downloading') toast('Downloading the update…');
+  else if (st === 'install') { $('updTxt').textContent = 'Tap Update on the Android screen'; }
+  else { $('updTxt').textContent = 'Update failed. Try again'; }
+};
+checkUpdate();
+window.addEventListener('focus', () => { if (!$('updbar').classList.contains('show')) checkUpdate(); });
 </script>
 </body>
 </html>

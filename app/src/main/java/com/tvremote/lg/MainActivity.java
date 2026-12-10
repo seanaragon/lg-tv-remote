@@ -2,7 +2,13 @@ package com.tvremote.lg;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.Settings;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -228,6 +234,56 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void exitApp() { main.post(MainActivity.this::finish); }
+
+        @JavascriptInterface
+        public String version() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+        }
+
+        @JavascriptInterface
+        public void update(String url) { main.post(() -> startUpdate(url)); }
+    }
+
+    // ---- in-app update: download the new APK and hand it to Android's installer ----
+    private long updateId = -1;
+    private BroadcastReceiver updateDone;
+
+    private void startUpdate(String url) {
+        if (!url.startsWith("https://github.com/seanaragon/lg-tv-remote/")) return;
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            js("__update", "allow");
+            try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
+            catch (ActivityNotFoundException ignored) { }
+            return;
+        }
+        DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+        if (dm == null) { js("__update", "error"); return; }
+        java.io.File old = new java.io.File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "TV-Remote.apk");
+        if (old.exists()) old.delete();
+        DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url))
+                .setTitle("TV Remote update")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "TV-Remote.apk");
+        if (updateDone == null) {
+            updateDone = new BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent i) {
+                    long id = i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
+                    if (id != updateId) return;
+                    Uri apk = dm.getUriForDownloadedFile(id);
+                    if (apk == null) { js("__update", "error"); return; }
+                    js("__update", "install");
+                    Intent in = new Intent(Intent.ACTION_VIEW).setDataAndType(apk, "application/vnd.android.package-archive")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try { startActivity(in); } catch (ActivityNotFoundException e) { js("__update", "error"); }
+                }
+            };
+            IntentFilter f = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(updateDone, f, Context.RECEIVER_EXPORTED);
+            else registerReceiver(updateDone, f);
+        }
+        updateId = dm.enqueue(r);
+        js("__update", "downloading");
     }
 
     // ---- find LG TVs: SSDP search for the webOS second-screen service ----
@@ -369,6 +425,7 @@ public class MainActivity extends Activity {
         for (WebSocket w : sockets.values()) w.cancel();
         sockets.clear();
         if (web != null) { web.destroy(); web = null; }
+        if (updateDone != null) { try { unregisterReceiver(updateDone); } catch (Exception ignored) { } updateDone = null; }
         super.onDestroy();
     }
 }
