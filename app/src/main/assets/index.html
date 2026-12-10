@@ -730,8 +730,25 @@ function speedLabel() {}
 const kbIn = $('kbIn'), KB_BASE = '  ';
 let kbPrev = KB_BASE, kbComposing = false, kbChain = Promise.resolve();
 const tvq = (uri, payload) => { kbChain = kbChain.then(() => req(uri, payload)).catch(e => toast(e.message, true)); return kbChain; };
-function kbReset() { kbIn.value = KB_BASE; kbPrev = KB_BASE; try { kbIn.setSelectionRange(KB_BASE.length, KB_BASE.length); } catch {} }
+function kbReset() { kbIn.value = kbYT ? '' : KB_BASE; kbPrev = kbIn.value; try { kbIn.setSelectionRange(kbIn.value.length, kbIn.value.length); } catch {} }
+
+// YouTube on LG draws its own keyboard, which ignores typed text. Like LG's own voice assistant, we open
+// YouTube with a search request instead: type the whole search, tap Search.
+let kbYT = false;
+const isYouTube = () => /^youtube/i.test(tv.appId || '');
+function ytSearch(q) {
+  q = (q || '').trim(); if (!q) return;
+  if (tv.state !== 'ready') return notConnected();
+  call('system.launcher/launch', { id: isYouTube() ? tv.appId : 'youtube.leanback.v4', contentTarget: { intent: 'SearchContent', intentParam: q } })
+    .then(() => toast('Searching YouTube for “' + q + '”')).catch(() => {});
+}
+function kbMode() {
+  kbYT = isYouTube();
+  kbIn.placeholder = kbYT ? 'Search YouTube…' : 'Type on the TV…';
+  $('kbGo').textContent = kbYT ? 'Search' : 'Enter';
+}
 function kbSync() {
+  if (kbYT) return;                 // YouTube: keep the text here until Search
   const v = kbIn.value; let i = 0; const n = Math.min(v.length, kbPrev.length);
   while (i < n && v[i] === kbPrev[i]) i++;
   const del = kbPrev.length - i, add = v.slice(i); kbPrev = v;
@@ -748,17 +765,17 @@ kbIn.addEventListener('input', kbSync);
 kbIn.addEventListener('compositionstart', () => kbComposing = true);
 kbIn.addEventListener('compositionend', () => { kbComposing = false; kbSync(); });
 kbIn.addEventListener('keydown', e => {
-  if (e.key === 'Enter') { e.preventDefault(); buzz(); if (tv.state === 'ready') tvq('com.webos.service.ime/sendEnterKey'); kbReset(); }
-  else if (e.key === 'Backspace' && kbIn.value === KB_BASE) { e.preventDefault(); if (tv.state === 'ready') tvq('com.webos.service.ime/deleteCharacters', { count: 1 }); }
+  if (e.key === 'Enter') { e.preventDefault(); buzz(); if (kbYT) { ytSearch(kbIn.value); kbClose(); return; } if (tv.state === 'ready') tvq('com.webos.service.ime/sendEnterKey'); kbReset(); }
+  else if (e.key === 'Backspace' && !kbYT && kbIn.value === KB_BASE) { e.preventDefault(); if (tv.state === 'ready') tvq('com.webos.service.ime/deleteCharacters', { count: 1 }); }
 });
-function kbOpen() { $('kbar').classList.add('show'); kbReset(); kbIn.focus(); }
+function kbOpen() { kbMode(); $('kbar').classList.add('show'); kbReset(); kbIn.focus(); }
 function kbClose() { kbIn.blur(); $('kbar').classList.remove('show'); }
 const keep = el => { el.addEventListener('pointerdown', e => e.preventDefault()); el.addEventListener('mousedown', e => e.preventDefault()); };
 ['kbDel', 'kbGo', 'kbMic'].forEach(id => keep($(id)));
 $('kbBtn').onclick = $('tbType').onclick = () => { buzz(); $('kbar').classList.contains('show') && document.activeElement === kbIn ? kbClose() : kbOpen(); };
 $('kbClose').onclick = () => { buzz(); kbClose(); };
-$('kbDel').onclick = () => { buzz(); if (tv.state === 'ready') tvq('com.webos.service.ime/deleteCharacters', { count: 1 }); else notConnected(); };
-$('kbGo').onclick = () => { buzz(); if (tv.state === 'ready') tvq('com.webos.service.ime/sendEnterKey'); else notConnected(); kbReset(); };
+$('kbDel').onclick = () => { buzz(); if (kbYT) { kbIn.value = kbIn.value.slice(0, -1); return; } if (tv.state === 'ready') tvq('com.webos.service.ime/deleteCharacters', { count: 1 }); else notConnected(); };
+$('kbGo').onclick = () => { buzz(); if (kbYT) { ytSearch(kbIn.value); kbClose(); return; } if (tv.state === 'ready') tvq('com.webos.service.ime/sendEnterKey'); else notConnected(); kbReset(); };
 kbIn.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== kbIn) $('kbar').classList.remove('show'); }, 150));
 
 function showTypebar() { $('typebar').classList.toggle('show', tv.state === 'ready' && tv.kbFocus && !$('kbar').classList.contains('show')); }
@@ -770,9 +787,9 @@ function startVoice() {
   buzz(20);
   if (tv.state !== 'ready') return notConnected();
   voiceAutoEnter = !tv.kbFocus;
-  if (NATIVE) return NATIVE.voice(tv.kbFocus ? 'Speak to type on the TV' : 'Speak — it goes into the TV’s search or text box');
+  if (NATIVE) return NATIVE.voice(isYouTube() ? 'Say what to search on YouTube' : tv.kbFocus ? 'Speak to type on the TV' : 'Speak — it goes into the TV’s search or text box');
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR || IOS) { kbOpen(); return toast('Tap the 🎤 on your keyboard and speak', false); }
+  if (!SR || IOS) { kbOpen(); return toast(kbYT ? 'Tap the 🎤 on your keyboard, say your search, then tap Search' : 'Tap the 🎤 on your keyboard and speak', false); }
   const r = new SR(); r.lang = navigator.language || 'en-US';
   r.onresult = e => window.__voice(e.results[0][0].transcript, null);
   r.onerror = e => window.__voice(null, e.error);
@@ -781,6 +798,7 @@ function startVoice() {
 window.__voice = (text, err) => {
   if (err) return toast(err, true);
   text = (text || '').trim(); if (!text) return;
+  if (isYouTube()) return ytSearch(text);
   tvq('com.webos.service.ime/insertText', { text, replace: 0 });
   toast(tv.kbFocus || !voiceAutoEnter ? '“' + text + '” → TV' : '“' + text + '” sent. If nothing showed up, open a search box on the TV first.');
 };
