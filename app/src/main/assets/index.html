@@ -614,6 +614,7 @@ function ptrEvent(ev) {
 }
 function ptr(s) {
   if (tv.state !== 'ready') { notConnected(); return; }
+  if (!osk.sending) osk.pos = null;
   if (tv.ptrReady && sockSend('ptr', s)) return;
   if (tv.ptrQueue.length < 20) tv.ptrQueue.push(s);
 }
@@ -732,27 +733,103 @@ let kbPrev = KB_BASE, kbComposing = false, kbChain = Promise.resolve();
 const tvq = (uri, payload) => { kbChain = kbChain.then(() => req(uri, payload)).catch(e => toast(e.message, true)); return kbChain; };
 function kbReset() { kbIn.value = kbYT ? '' : KB_BASE; kbPrev = kbIn.value; try { kbIn.setSelectionRange(kbIn.value.length, kbIn.value.length); } catch {} }
 
-// YouTube on LG draws its own keyboard, which ignores typed text. Like LG's own voice assistant, we open
-// YouTube with a search request instead: type the whole search, tap Search.
-let kbYT = false;
-const isYouTube = () => /^youtube/i.test(tv.appId || '');
-function ytSearch(q) {
-  q = (q || '').trim(); if (!q) return;
-  if (tv.state !== 'ready') return notConnected();
-  call('system.launcher/launch', { id: isYouTube() ? tv.appId : 'youtube.leanback.v4', contentTarget: { intent: 'SearchContent', intentParam: q } })
-    .then(() => toast('Searching YouTube for “' + q + '”')).catch(() => {});
+// Apps like YouTube draw their own on-screen keyboard and ignore text sent over Wi-Fi.
+// For those, the remote looks at the TV screen once to find the highlighted key, then presses
+// the arrow keys and OK for each letter, just like you would with the TV remote.
+// Each app's keyboard: key centres on a 960x540 screenshot, the letters on each page, and how to reach
+// space / delete / search. Rows are moved vertically first, except from the right-hand column.
+const OSK = [
+  { app: /^youtube/i, name: 'YouTube',
+    x: [373, 406, 439, 472, 505, 538, 571, 615], y: [100, 133, 166, 199],
+    pages: { abc: ['ABCDEFG', 'HIJKLMN', 'OPQRSTU', "VWXYZ-'"], num: ['123&#()', '456@!?:', '789.-_"', '0/$%+[]'] },
+    del: [0, 7], toggle: [1, 7],
+    space: { from: [3, 0], keys: ['DOWN', 'ENTER', 'UP'] },          // SPACE sits under the first column
+    search: { from: [3, 0], keys: ['DOWN', 'RIGHT', 'RIGHT', 'ENTER'] },
+    // letters page shows a globe at row 3 / right column; the number page has nothing there
+    pageOf: g => g.lit(615, 166, 10) > 6 ? 'abc' : 'num' },
+];
+const oskFor = id => OSK.find(o => o.app.test(id || ''));
+let kbYT = false;                      // true while typing goes to an app's on-screen keyboard
+const isYouTube = () => !!oskFor(tv.appId);
+const osk = { pos: null, page: 'abc', last: 0, q: [], busy: false, sending: false, gap: 110 };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function oskPress(k) { osk.sending = true; ptr(`type:button\nname:${k}\n\n`); osk.sending = false; return sleep(osk.gap); }
+// A screenshot of the TV, as pixels we can read
+function tvShot() {
+  return req('tv/executeOneShot').then(p => new Promise((ok, bad) => {
+    if (!p.imageUri) return bad(new Error('no screenshot'));
+    const use = src => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => bad(new Error('screenshot failed')); im.src = src; };
+    if (NATIVE && NATIVE.fetchImage) { const id = 'shot' + (++logoSeq); logoWait[id] = d => d ? use(d) : bad(new Error('screenshot failed')); NATIVE.fetchImage(id, p.imageUri); }
+    else use(BRIDGE ? 'api/img?url=' + encodeURIComponent(p.imageUri) + '&t=' + Date.now() : p.imageUri);
+  })).then(im => {
+    const c = document.createElement('canvas'); c.width = 960; c.height = 540;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, 960, 540);
+    const lum = (x, y, r) => { const d = g.getImageData(x - r, y - r, 2 * r, 2 * r).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += (d[i] + d[i + 1] + d[i + 2]) / 3; return s / (d.length / 4); };
+    const lit = (x, y, r) => { const d = g.getImageData(x - r, y - r, 2 * r, 2 * r).data; let n = 0; for (let i = 0; i < d.length; i += 4) if ((d[i] + d[i + 1] + d[i + 2]) / 3 > 110) n++; return n; };
+    return { lum, lit };
+  });
 }
+// Find which key is highlighted (a bright tile behind the letter)
+async function oskAnchor(o) {
+  for (let tries = 0; tries < 2; tries++) {
+    const g = await tvShot();
+    let best = null, bl = 0;
+    o.y.forEach((y, r) => o.x.forEach((x, c) => { const l = g.lum(x, y, 9); if (l > bl) { bl = l; best = [r, c]; } }));
+    if (bl > 130) { osk.pos = best; osk.page = o.pageOf(g); return true; }
+    if (tries === 0) await oskPress('UP');            // maybe on SPACE / CLEAR / SEARCH: step back up and look again
+  }
+  return false;
+}
+async function oskGo(o, r, c) {
+  let [pr, pc] = osk.pos;
+  const h = async () => { while (pc < c) { await oskPress('RIGHT'); pc++; } while (pc > c) { await oskPress('LEFT'); pc--; } };
+  const v = async () => { while (pr < r) { await oskPress('DOWN'); pr++; } while (pr > r) { await oskPress('UP'); pr--; } };
+  if (pc === o.x.length - 1) { await h(); await v(); } else { await v(); await h(); }
+  osk.pos = [r, c];
+}
+function oskFind(o, ch) {
+  const order = [osk.page, ...Object.keys(o.pages).filter(k => k !== osk.page)];
+  for (const pg of order) { const rows = o.pages[pg]; for (let r = 0; r < rows.length; r++) { const c = rows[r].indexOf(ch); if (c >= 0) return { pg, r, c }; } }
+  return null;
+}
+async function oskRun() {
+  if (osk.busy) return; osk.busy = true;
+  try {
+    while (osk.q.length) {
+      const o = oskFor(tv.appId);
+      if (!o || tv.state !== 'ready') { osk.q.length = 0; break; }
+      if (!osk.pos || Date.now() - osk.last > 4000) {
+        if (!(await oskAnchor(o))) { osk.q.length = 0; osk.pos = null; toast('Open the search screen in ' + o.name + ' on the TV first, then type again', true); break; }
+      }
+      const op = osk.q.shift();
+      if (op === '\b') { await oskGo(o, ...o.del); await oskPress('ENTER'); }
+      else if (op === ' ') { await oskGo(o, ...o.space.from); for (const k of o.space.keys) await oskPress(k); }
+      else if (op === '\n') { await oskGo(o, ...o.search.from); for (const k of o.search.keys) await oskPress(k); osk.pos = null; }
+      else {
+        const ch = op.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+        const f = oskFind(o, ch);
+        if (f) {
+          if (f.pg !== osk.page) { await oskGo(o, ...o.toggle); await oskPress('ENTER'); await sleep(450); osk.page = f.pg; }   // the keyboard redraws: give it a moment
+          await oskGo(o, f.r, f.c); await oskPress('ENTER');
+        }
+      }
+      osk.last = Date.now();
+    }
+  } catch (e) { osk.pos = null; osk.q.length = 0; toast(e.message, true); }
+  osk.busy = false;
+}
+function oskType(text) { if (tv.state !== 'ready') return notConnected(); osk.q.push(...text); oskRun(); }
 function kbMode() {
-  kbYT = isYouTube();
-  kbIn.placeholder = kbYT ? 'Search YouTube…' : 'Type on the TV…';
-  $('kbGo').textContent = kbYT ? 'Search' : 'Enter';
+  const o = oskFor(tv.appId); kbYT = !!o;
+  kbIn.placeholder = o ? 'Search ' + o.name + '…' : 'Type on the TV…';
+  $('kbGo').textContent = o ? 'Search' : 'Enter';
 }
 function kbSync() {
-  if (kbYT) return;                 // YouTube: keep the text here until Search
   const v = kbIn.value; let i = 0; const n = Math.min(v.length, kbPrev.length);
   while (i < n && v[i] === kbPrev[i]) i++;
   const del = kbPrev.length - i, add = v.slice(i); kbPrev = v;
   if (tv.state !== 'ready') return notConnected();
+  if (kbYT) { oskType('\b'.repeat(del) + add); return; }   // the phone box keeps what you typed
   if (del > 0) tvq('com.webos.service.ime/deleteCharacters', { count: del });
   if (add) {
     const text = add.replace(/\n/g, '');
@@ -765,7 +842,8 @@ kbIn.addEventListener('input', kbSync);
 kbIn.addEventListener('compositionstart', () => kbComposing = true);
 kbIn.addEventListener('compositionend', () => { kbComposing = false; kbSync(); });
 kbIn.addEventListener('keydown', e => {
-  if (e.key === 'Enter') { e.preventDefault(); buzz(); if (kbYT) { ytSearch(kbIn.value); kbClose(); return; } if (tv.state === 'ready') tvq('com.webos.service.ime/sendEnterKey'); kbReset(); }
+  if (e.key === 'Enter') { e.preventDefault(); buzz(); if (kbYT) { oskType('\n'); kbReset(); return; } if (tv.state === 'ready') tvq('com.webos.service.ime/sendEnterKey'); kbReset(); }
+  else if (e.key === 'Backspace' && kbYT && kbIn.value === '') { e.preventDefault(); oskType('\b'); }
   else if (e.key === 'Backspace' && !kbYT && kbIn.value === KB_BASE) { e.preventDefault(); if (tv.state === 'ready') tvq('com.webos.service.ime/deleteCharacters', { count: 1 }); }
 });
 function kbOpen() { kbMode(); $('kbar').classList.add('show'); kbReset(); kbIn.focus(); }
@@ -774,8 +852,8 @@ const keep = el => { el.addEventListener('pointerdown', e => e.preventDefault())
 ['kbDel', 'kbGo', 'kbMic'].forEach(id => keep($(id)));
 $('kbBtn').onclick = $('tbType').onclick = () => { buzz(); $('kbar').classList.contains('show') && document.activeElement === kbIn ? kbClose() : kbOpen(); };
 $('kbClose').onclick = () => { buzz(); kbClose(); };
-$('kbDel').onclick = () => { buzz(); if (kbYT) { kbIn.value = kbIn.value.slice(0, -1); return; } if (tv.state === 'ready') tvq('com.webos.service.ime/deleteCharacters', { count: 1 }); else notConnected(); };
-$('kbGo').onclick = () => { buzz(); if (kbYT) { ytSearch(kbIn.value); kbClose(); return; } if (tv.state === 'ready') tvq('com.webos.service.ime/sendEnterKey'); else notConnected(); kbReset(); };
+$('kbDel').onclick = () => { buzz(); if (kbYT) { kbIn.value = kbIn.value.slice(0, -1); kbPrev = kbIn.value; oskType('\b'); return; } if (tv.state === 'ready') tvq('com.webos.service.ime/deleteCharacters', { count: 1 }); else notConnected(); };
+$('kbGo').onclick = () => { buzz(); if (kbYT) { oskType('\n'); kbReset(); return; } if (tv.state === 'ready') tvq('com.webos.service.ime/sendEnterKey'); else notConnected(); kbReset(); };
 kbIn.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== kbIn) $('kbar').classList.remove('show'); }, 150));
 
 function showTypebar() { $('typebar').classList.toggle('show', tv.state === 'ready' && tv.kbFocus && !$('kbar').classList.contains('show')); }
@@ -787,7 +865,7 @@ function startVoice() {
   buzz(20);
   if (tv.state !== 'ready') return notConnected();
   voiceAutoEnter = !tv.kbFocus;
-  if (NATIVE) return NATIVE.voice(isYouTube() ? 'Say what to search on YouTube' : tv.kbFocus ? 'Speak to type on the TV' : 'Speak — it goes into the TV’s search or text box');
+  if (NATIVE) return NATIVE.voice(isYouTube() ? 'Say what to search on ' + oskFor(tv.appId).name : tv.kbFocus ? 'Speak to type on the TV' : 'Speak — it goes into the TV’s search or text box');
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR || IOS) { kbOpen(); return toast(kbYT ? 'Tap the 🎤 on your keyboard, say your search, then tap Search' : 'Tap the 🎤 on your keyboard and speak', false); }
   const r = new SR(); r.lang = navigator.language || 'en-US';
@@ -798,7 +876,7 @@ function startVoice() {
 window.__voice = (text, err) => {
   if (err) return toast(err, true);
   text = (text || '').trim(); if (!text) return;
-  if (isYouTube()) return ytSearch(text);
+  if (isYouTube()) { toast('Typing “' + text + '” on the TV…'); return oskType(text + '\n'); }
   tvq('com.webos.service.ime/insertText', { text, replace: 0 });
   toast(tv.kbFocus || !voiceAutoEnter ? '“' + text + '” → TV' : '“' + text + '” sent. If nothing showed up, open a search box on the TV first.');
 };
