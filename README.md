@@ -27,7 +27,7 @@ iPhones can't connect to an LG TV directly (Apple blocks the TV's self-signed ce
 **On the PC (once):**
 1. Install [Node.js](https://nodejs.org) if you don't have it.
 2. Download this project (**Code → Download ZIP**) and unzip it.
-3. Double-click **`pc-bridge/start-bridge.cmd`**. A window shows an address like `http://192.168.1.20:8790`. Keep it open while you use the remote. If Windows asks about the firewall, allow **Private networks**.
+3. Double-click **`pc-bridge/start-bridge.cmd`** (or **`start-bridge-hidden.vbs`** to run it with no window; put a shortcut to it in your Startup folder to start it with Windows; **`stop-bridge.cmd`** stops it). A window shows an address like `http://192.168.1.20:8790`. Keep it open while you use the remote. If Windows asks about the firewall, allow **Private networks**.
 
 **On the iPhone:**
 1. Open that address in **Safari**.

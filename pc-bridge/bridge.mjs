@@ -203,6 +203,10 @@ server.on('upgrade', (req, sock, head) => {
   sock.on('error', () => {});
 });
 
+server.on('error', e => {
+  if (e.code === 'EADDRINUSE') { console.log(`The bridge is already running (port ${PORT} is in use).`); process.exit(0); }
+  throw e;
+});
 server.listen(PORT, '0.0.0.0', () => {
   const ips = Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
   console.log('\n  TV Remote bridge is running.\n');
