@@ -748,6 +748,13 @@ function renderApps() {
 }
 // App logos come from the TV. The Android app downloads them itself (the TV's https certificate can't be
 // checked by an <img>); in a desktop browser they load directly.
+// Logos bundled with the app for the common apps; matched by the TV's app id. Any other app uses its icon from the TV.
+const LOGOS = [
+  [/netflix/i, 'netflix', '#0f0f0f'], [/youtube/i, 'youtube', '#ffffff'], [/amazon|primevideo/i, 'prime', '#0c7bff'],
+  [/disney/i, 'disney', '#14245e'], [/spotify/i, 'spotify', '#1c1717'], [/browser/i, 'browser', '#5c58e0'],
+  [/livetv/i, 'livetv', '#ffffff'], [/photo|gallery|mediaviewer/i, 'photos', '#4286f5'],
+];
+const bundled = a => { const m = LOGOS.find(([re]) => re.test(a.id) || re.test(a.title.replace(/\s+/g, ''))); return m && { url: 'logos/' + m[1] + '.png', bg: m[2] }; };
 const logoCache = {}, logoWait = {};
 let logoSeq = 0;
 // Every app's official icon is stored on the TV; try each size it lists, over both of the TV's ports.
@@ -756,6 +763,8 @@ function absUrl(u) {
   return `http://${tv.ip}:3000${u.startsWith('/') ? '' : '/'}${u}`;   // some TVs list icons as paths on the TV
 }
 function loadLogo(a, done) {
+  const own = bundled(a);
+  if (own) { a.bg = own.bg; return done(own.url); }
   const urls = [];
   (a.icons || []).forEach(u => { u = absUrl(u); [u, iconUrl(u)].forEach(x => { if (x && !urls.includes(x)) urls.push(x); }); });
   if (!urls.length) return;
