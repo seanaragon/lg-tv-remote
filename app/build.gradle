@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Release signing comes from environment variables set by the GitHub build (see .github/workflows/build.yml).
+// Without them the release build is signed with the normal debug key, so it still installs.
+def ks = System.getenv("TVR_KEYSTORE")
+
+android {
+    namespace 'com.tvremote.lg'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.tvremote.lg'
+        minSdk 26
+        targetSdk 34
+        versionCode((System.getenv("TVR_VERSION_CODE") ?: "1") as int)
+        versionName(System.getenv("TVR_VERSION_NAME") ?: "1.0")
+    }
+
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storeType 'pkcs12'
+                storePassword System.getenv("TVR_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("TVR_KEY_ALIAS") ?: 'tvremote'
+                keyPassword System.getenv("TVR_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ks ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+}

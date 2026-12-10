@@ -1,0 +1,349 @@
+package com.tvremote.lg;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.speech.RecognizerIntent;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.net.ssl.HostnameVerifier;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
+
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.WebSocket;
+import okhttp3.WebSocketListener;
+
+/**
+ * The whole remote UI lives in assets/index.html. This activity only gives that page what a web page
+ * can't do on its own:
+ *  - WebSockets to the TV (LG TVs use a self-signed certificate on port 3001, which a WebView refuses)
+ *  - voice typing through Android's speech recognizer
+ *  - finding LG TVs on the Wi-Fi (SSDP) and Wake-on-LAN to turn the TV on
+ *  - the phone's volume keys and Back button, and vibration
+ */
+public class MainActivity extends Activity {
+    private static final int REQ_VOICE = 41;
+
+    private WebView web;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Map<String, WebSocket> sockets = new ConcurrentHashMap<>();
+    private OkHttpClient http;
+    private volatile boolean volumeKeys = true;
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        http = buildClient();
+
+        web = new WebView(this);
+        web.setBackgroundColor(Color.parseColor("#0C0D10"));
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(true);
+        s.setTextZoom(100);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setWebViewClient(new WebViewClient());
+        web.setWebChromeClient(new WebChromeClient());
+        web.addJavascriptInterface(new Bridge(), "Native");
+        setContentView(web);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        web.loadUrl("file:///android_asset/index.html");
+    }
+
+    // LG's TV certificate is self-signed and issued for the TV itself, so it can't be checked.
+    // This client is only ever used for connections to the TV on the local network.
+    private static OkHttpClient buildClient() {
+        try {
+            X509TrustManager trustAll = new X509TrustManager() {
+                @Override public void checkClientTrusted(X509Certificate[] c, String a) {}
+                @Override public void checkServerTrusted(X509Certificate[] c, String a) {}
+                @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+            };
+            SSLContext ctx = SSLContext.getInstance("TLS");
+            ctx.init(null, new TrustManager[]{trustAll}, new SecureRandom());
+            SSLSocketFactory f = ctx.getSocketFactory();
+            HostnameVerifier anyHost = (h, sess) -> true;
+            return new OkHttpClient.Builder()
+                    .sslSocketFactory(f, trustAll)
+                    .hostnameVerifier(anyHost)
+                    .connectTimeout(4, TimeUnit.SECONDS)
+                    .readTimeout(0, TimeUnit.MILLISECONDS)
+                    .pingInterval(20, TimeUnit.SECONDS)
+                    .build();
+        } catch (Exception e) {
+            return new OkHttpClient();
+        }
+    }
+
+    /** Runs a JS function on the page: fn(arg1, arg2, ...) with every argument JSON-quoted. */
+    private void js(String fn, Object... args) {
+        StringBuilder b = new StringBuilder("window.").append(fn).append(" && window.").append(fn).append('(');
+        for (int i = 0; i < args.length; i++) {
+            if (i > 0) b.append(',');
+            Object a = args[i];
+            if (a == null) b.append("null");
+            else if (a instanceof Number || a instanceof Boolean) b.append(a);
+            else if (a instanceof JSONArray || a instanceof JSONObject) b.append(a.toString());
+            else b.append(JSONObject.quote(a.toString()));
+        }
+        b.append(')');
+        final String code = b.toString();
+        main.post(() -> { if (web != null) web.evaluateJavascript(code, null); });
+    }
+
+    private class Bridge {
+        @JavascriptInterface
+        public void open(final String id, String url) {
+            WebSocket old = sockets.remove(id);
+            if (old != null) old.cancel();
+            Request req = new Request.Builder().url(url).build();
+            WebSocket ws = http.newWebSocket(req, new WebSocketListener() {
+                @Override public void onOpen(WebSocket w, Response r) { if (sockets.get(id) == w) js("__ws", id, "open", ""); }
+                @Override public void onMessage(WebSocket w, String text) { if (sockets.get(id) == w) js("__ws", id, "msg", text); }
+                @Override public void onClosed(WebSocket w, int code, String reason) {
+                    if (sockets.remove(id, w)) js("__ws", id, "close", reason == null ? "" : reason);
+                }
+                @Override public void onFailure(WebSocket w, Throwable t, Response r) {
+                    if (sockets.remove(id, w)) js("__ws", id, "error", t == null ? "error" : String.valueOf(t.getMessage()));
+                }
+            });
+            sockets.put(id, ws);
+        }
+
+        @JavascriptInterface
+        public boolean send(String id, String text) {
+            WebSocket w = sockets.get(id);
+            return w != null && w.send(text);
+        }
+
+        @JavascriptInterface
+        public void close(String id) {
+            WebSocket w = sockets.remove(id);
+            if (w != null) w.close(1000, "bye");
+        }
+
+        @JavascriptInterface
+        public void voice(String prompt) {
+            main.post(() -> {
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
+                i.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt == null || prompt.isEmpty() ? "Speak to type on the TV" : prompt);
+                i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                try {
+                    startActivityForResult(i, REQ_VOICE);
+                } catch (ActivityNotFoundException e) {
+                    js("__voice", null, "No voice typing on this phone. Install or update the Google app.");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void vibrate(int ms) {
+            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (v == null || !v.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(Math.max(1, ms), VibrationEffect.DEFAULT_AMPLITUDE));
+            else v.vibrate(ms);
+        }
+
+        @JavascriptInterface
+        public void setVolumeKeys(boolean on) { volumeKeys = on; }
+
+        @JavascriptInterface
+        public void discover() { new Thread(MainActivity.this::ssdpSearch, "ssdp").start(); }
+
+        @JavascriptInterface
+        public void wake(String mac, String ip) { new Thread(() -> wakeOnLan(mac, ip), "wol").start(); }
+
+        @JavascriptInterface
+        public void exitApp() { main.post(MainActivity.this::finish); }
+    }
+
+    // ---- find LG TVs: SSDP search for the webOS second-screen service ----
+    private void ssdpSearch() {
+        WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        WifiManager.MulticastLock lock = null;
+        JSONArray found = new JSONArray();
+        Set<String> seen = new HashSet<>();
+        try {
+            if (wifi != null) { lock = wifi.createMulticastLock("tvremote"); lock.setReferenceCounted(false); lock.acquire(); }
+            DatagramSocket sock = new DatagramSocket();
+            sock.setSoTimeout(700);
+            String[] targets = {"urn:lge-com:service:webos-second-screen:1", "urn:schemas-upnp-org:device:MediaRenderer:1"};
+            InetAddress group = InetAddress.getByName("239.255.255.250");
+            long end = System.currentTimeMillis() + 3500;
+            int round = 0;
+            while (System.currentTimeMillis() < end) {
+                if (round++ < 3) {
+                    for (String st : targets) {
+                        String msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: " + st + "\r\n\r\n";
+                        byte[] d = msg.getBytes("UTF-8");
+                        sock.send(new DatagramPacket(d, d.length, group, 1900));
+                    }
+                }
+                byte[] buf = new byte[2048];
+                DatagramPacket p = new DatagramPacket(buf, buf.length);
+                try {
+                    sock.receive(p);
+                } catch (SocketTimeoutException t) {
+                    continue;
+                }
+                String text = new String(p.getData(), 0, p.getLength(), "UTF-8");
+                String low = text.toLowerCase(Locale.ROOT);
+                if (!(low.contains("lge") || low.contains("webos") || low.contains("lg electronics"))) continue;
+                String ip = p.getAddress().getHostAddress();
+                if (!seen.add(ip)) continue;
+                JSONObject tv = new JSONObject();
+                tv.put("ip", ip);
+                tv.put("name", friendlyName(text, ip));
+                found.put(tv);
+                js("__found", found);
+            }
+            sock.close();
+        } catch (Exception e) {
+            js("__foundError", String.valueOf(e.getMessage()));
+        } finally {
+            if (lock != null) lock.release();
+        }
+        js("__foundDone", found);
+    }
+
+    /** Reads the TV's name from the UPnP description the SSDP answer points to. Falls back to "LG TV". */
+    private String friendlyName(String ssdp, String ip) {
+        Matcher m = Pattern.compile("(?im)^location:\\s*(\\S+)").matcher(ssdp);
+        if (m.find()) {
+            try (Response r = http.newCall(new Request.Builder().url(m.group(1)).build()).execute()) {
+                if (r.body() != null) {
+                    Matcher n = Pattern.compile("<friendlyName>([^<]+)</friendlyName>").matcher(r.body().string());
+                    if (n.find()) return n.group(1).trim();
+                }
+            } catch (Exception ignored) { }
+        }
+        return "LG TV (" + ip + ")";
+    }
+
+    // ---- Wake-on-LAN: the TV must have "Turn on via Wi-Fi" / "Mobile TV On" switched on ----
+    private void wakeOnLan(String mac, String ip) {
+        try {
+            String hex = mac.replaceAll("[^0-9A-Fa-f]", "");
+            if (hex.length() != 12) { js("__wake", false, "That MAC address doesn't look right."); return; }
+            byte[] m = new byte[6];
+            for (int i = 0; i < 6; i++) m[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+            byte[] pkt = new byte[6 + 16 * 6];
+            for (int i = 0; i < 6; i++) pkt[i] = (byte) 0xff;
+            for (int i = 6; i < pkt.length; i += 6) System.arraycopy(m, 0, pkt, i, 6);
+            ArrayList<String> hosts = new ArrayList<>();
+            hosts.add("255.255.255.255");
+            if (ip != null && ip.matches("\\d+\\.\\d+\\.\\d+\\.\\d+")) {
+                hosts.add(ip.substring(0, ip.lastIndexOf('.')) + ".255");
+                hosts.add(ip);
+            }
+            DatagramSocket s = new DatagramSocket();
+            s.setBroadcast(true);
+            for (int round = 0; round < 3; round++) {
+                for (String h : hosts) {
+                    for (int port : new int[]{9, 7}) {
+                        try { s.send(new DatagramPacket(pkt, pkt.length, new InetSocketAddress(h, port))); } catch (Exception ignored) { }
+                    }
+                }
+                Thread.sleep(120);
+            }
+            s.close();
+            js("__wake", true, "");
+        } catch (Exception e) {
+            js("__wake", false, String.valueOf(e.getMessage()));
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_VOICE) return;
+        if (resultCode == RESULT_OK && data != null) {
+            ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            js("__voice", r != null && !r.isEmpty() ? r.get(0) : "", null);
+        } else {
+            js("__voice", "", null);
+        }
+    }
+
+    // Phone volume keys change the TV's volume while the app is open (can be turned off in Settings).
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (volumeKeys && (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) js("__hwVol", k == KeyEvent.KEYCODE_VOLUME_UP ? 1 : -1);
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    // Back closes an open panel in the page first; the page calls Native.exitApp() when nothing is open.
+    @Override
+    public void onBackPressed() {
+        if (web != null) web.evaluateJavascript("window.__back && window.__back()", v -> {
+            if (!"true".equals(v)) finish();
+        });
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        js("__resume");
+    }
+
+    @Override
+    protected void onDestroy() {
+        for (WebSocket w : sockets.values()) w.cancel();
+        sockets.clear();
+        if (web != null) { web.destroy(); web = null; }
+        super.onDestroy();
+    }
+}

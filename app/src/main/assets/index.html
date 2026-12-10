@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<title>TV Remote</title>
+<style>
+  :root {
+    --bg: #0c0d10; --panel: #15171c; --panel2: #1d2027; --edge: #262a33; --text: #f3f4f6; --dim: #8a909c;
+    --accent: #4dafea; --accentInk: #04263a; --bad: #ef5a5a; --good: #43d17c;
+    --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--ui); overflow: hidden; user-select: none; -webkit-user-select: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+  svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+  /* ---------- header ---------- */
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; flex: none; }
+  .who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); flex: none; transition: .3s; }
+  .dot.ok { background: var(--good); box-shadow: 0 0 10px var(--good); }
+  .dot.wait { background: #f2b84b; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .3; } }
+  .who b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .who small { display: block; color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .hbtn { width: 42px; height: 42px; border-radius: 14px; background: var(--panel); border: 1px solid var(--edge); display: grid; place-items: center; font-size: 20px; flex: none; }
+  .hbtn.power { color: var(--bad); }
+
+  /* ---------- tabs ---------- */
+  nav { display: flex; gap: 6px; margin: 2px 14px 8px; padding: 4px; background: var(--panel); border: 1px solid var(--edge); border-radius: 14px; flex: none; }
+  nav button { flex: 1; height: 36px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--dim); display: flex; align-items: center; justify-content: center; gap: 7px; }
+  nav button .i { font-size: 17px; }
+  nav button.sel { background: var(--accent); color: var(--accentInk); }
+  main { flex: 1; min-height: 0; position: relative; }
+  .view { position: absolute; inset: 0; display: none; flex-direction: column; padding: 4px 14px 14px; overflow-y: auto; }
+  .view.show { display: flex; }
+
+  /* ---------- remote ---------- */
+  .row { display: flex; gap: 10px; justify-content: space-between; align-items: center; flex: none; }
+  .key { height: 50px; flex: 1; border-radius: 16px; background: var(--panel); border: 1px solid var(--edge); display: flex; align-items: center; justify-content: center; gap: 6px;
+    font-size: 13px; font-weight: 600; color: var(--text); transition: transform .08s, background .15s; }
+  .key .i { font-size: 21px; color: var(--accent); }
+  .key.on, .key:active, .rock button:active, .dpad button:active, .pad-btns button:active { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); transform: scale(.96); }
+  .key.lit { background: var(--accent); color: var(--accentInk); } .key.lit .i { color: var(--accentInk); }
+  .dpad-wrap { flex: 1; min-height: 210px; display: grid; place-items: center; padding: 8px 0; }
+  .dpad { --d: min(74vw, 300px, 36vh); width: var(--d); height: var(--d); border-radius: 50%; position: relative; background: var(--panel); border: 1px solid var(--edge);
+    box-shadow: inset 0 0 0 calc(var(--d) * .02) var(--panel2), 0 14px 40px #0008; }
+  .dpad button.arrow { position: absolute; display: grid; place-items: center; font-size: calc(var(--d) * .12); color: var(--dim); border-radius: 50%; }
+  .dpad .up    { left: 30%; right: 30%; top: 2%; height: 28%; }
+  .dpad .down  { left: 30%; right: 30%; bottom: 2%; height: 28%; }
+  .dpad .left  { top: 30%; bottom: 30%; left: 2%; width: 28%; }
+  .dpad .right { top: 30%; bottom: 30%; right: 2%; width: 28%; }
+  .dpad .ok { position: absolute; left: 31%; top: 31%; width: 38%; height: 38%; border-radius: 50%; background: var(--accent); color: var(--accentInk);
+    font-weight: 800; font-size: calc(var(--d) * .075); letter-spacing: .04em; box-shadow: 0 6px 22px color-mix(in srgb, var(--accent) 40%, transparent); }
+  .dpad .ok:active { transform: scale(.95); }
+  .rockers { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 10px; flex: none; margin-top: 10px; }
+  .rock { display: flex; flex-direction: column; border-radius: 20px; background: var(--panel); border: 1px solid var(--edge); overflow: hidden; }
+  .rock button { height: 56px; display: grid; place-items: center; font-size: 22px; }
+  .rock span { text-align: center; font-size: 11px; font-weight: 700; color: var(--dim); letter-spacing: .1em; padding: 2px 0; }
+  .mid { display: grid; grid-template-rows: 1fr 1fr; gap: 10px; }
+  .mid .row { gap: 10px; }
+  .mid .key { height: auto; align-self: stretch; }
+  .media { margin-top: 10px; }
+  .media .key { height: 44px; }
+  .colors { display: flex; gap: 8px; margin-top: 10px; flex: none; }
+  .colors button { flex: 1; height: 10px; border-radius: 6px; padding: 10px 0; background-clip: content-box; }
+  .mt { margin-top: 10px; }
+
+  /* ---------- touchpad ---------- */
+  .pad-top { display: flex; gap: 8px; align-items: center; flex: none; margin-bottom: 8px; }
+  .pad-top .key { height: 40px; flex: none; padding: 0 14px; font-size: 13px; }
+  .pad-top .grow { flex: 1; }
+  .pad-area { flex: 1; min-height: 160px; border-radius: 22px; background: var(--panel); border: 1px solid var(--edge); touch-action: none; display: grid; place-items: center; position: relative; overflow: hidden; }
+  .pad-area.touch { background: color-mix(in srgb, var(--panel) 85%, var(--accent)); }
+  .pad-hint { color: var(--dim); font-size: 12.5px; text-align: center; line-height: 1.8; pointer-events: none; padding: 0 22px; }
+  .pad-hint b { color: var(--text); font-weight: 600; }
+  .pad-scroll { position: absolute; right: 0; top: 0; bottom: 0; width: 34px; border-left: 1px dashed var(--edge); display: grid; place-items: center; color: var(--dim); font-size: 16px; }
+  .pad-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 10px; flex: none; }
+  .pad-btns button { height: 54px; border-radius: 16px; background: var(--panel2); border: 1px solid var(--edge); display: flex; align-items: center; justify-content: center; gap: 7px; font-weight: 600; font-size: 14px; }
+  .pad-btns button .i { font-size: 20px; color: var(--accent); }
+  .pad-btns button.okb { background: var(--accent); color: var(--accentInk); } .pad-btns button.okb .i { color: var(--accentInk); }
+
+  /* ---------- apps ---------- */
+  .sec { font-size: 12px; font-weight: 700; letter-spacing: .12em; color: var(--dim); text-transform: uppercase; margin: 6px 2px 10px; flex: none; display: flex; align-items: center; justify-content: space-between; }
+  .sec button { font-size: 12px; color: var(--accent); letter-spacing: 0; text-transform: none; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px 10px; flex: none; }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+  .tile .ic { width: 64px; height: 64px; border-radius: 18px; background: var(--panel2); border: 1px solid var(--edge); display: grid; place-items: center; overflow: hidden;
+    font-weight: 800; font-size: 24px; color: #fff; }
+  .tile .ic img { width: 100%; height: 100%; object-fit: cover; }
+  .tile.now .ic { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tile span { font-size: 11.5px; color: var(--dim); text-align: center; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inputs { display: flex; flex-wrap: wrap; gap: 8px; flex: none; margin-bottom: 16px; }
+  .chip { height: 38px; padding: 0 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--edge); font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .chip.sel { border-color: var(--accent); color: var(--accent); }
+  .empty { color: var(--dim); font-size: 13px; text-align: center; padding: 30px 10px; line-height: 1.6; }
+
+  /* ---------- keyboard bar (sits above the phone keyboard) ---------- */
+  .kbar { flex: none; display: none; gap: 8px; padding: 8px 10px; background: var(--panel); border-top: 1px solid var(--edge); align-items: center; }
+  .kbar.show { display: flex; }
+  .kbar input { flex: 1; min-width: 0; height: 40px; border-radius: 12px; border: 1px solid var(--edge); background: var(--panel2); color: var(--text); padding: 0 12px; font: 15px var(--ui); outline: none; }
+  .kbar input:focus { border-color: var(--accent); }
+  .kbar button { height: 40px; min-width: 42px; padding: 0 10px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--edge); display: grid; place-items: center; font-size: 19px; }
+  .kbar button.go { background: var(--accent); color: var(--accentInk); border: 0; font-size: 13px; font-weight: 700; padding: 0 14px; }
+  .typebar { flex: none; display: none; margin: 0 14px 10px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 16%, var(--panel)); border: 1px solid var(--accent);
+    align-items: center; gap: 10px; font-size: 13.5px; }
+  .typebar.show { display: flex; }
+  .typebar span { flex: 1; }
+  .typebar button { height: 34px; padding: 0 12px; border-radius: 10px; background: var(--accent); color: var(--accentInk); font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .typebar button .i { font-size: 16px; }
+
+  /* ---------- sheets ---------- */
+  .shade { position: fixed; inset: 0; background: #000a; z-index: 40; display: none; }
+  .shade.show { display: block; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 88%; z-index: 41; background: var(--panel); border-top: 1px solid var(--edge); border-radius: 22px 22px 0 0;
+    padding: 8px 16px 18px; overflow-y: auto; transform: translateY(105%); transition: transform .22s ease; }
+  .sheet.show { transform: none; }
+  .sheet .grab { width: 40px; height: 4px; border-radius: 3px; background: var(--edge); margin: 2px auto 12px; }
+  .sheet h2 { font-size: 18px; margin: 0 0 4px; display: flex; align-items: center; justify-content: space-between; }
+  .sheet h3 { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin: 18px 0 8px; }
+  .sheet p { color: var(--dim); font-size: 13px; line-height: 1.55; margin: 6px 0; }
+  .sheet p b { color: var(--text); }
+  .field { display: flex; gap: 8px; }
+  .field input { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid var(--edge); background: var(--panel2); color: var(--text); padding: 0 12px; font: 15px var(--ui); outline: none; }
+  .field input:focus { border-color: var(--accent); }
+  .btn { height: 44px; padding: 0 16px; border-radius: 12px; background: var(--accent); color: var(--accentInk); font-weight: 700; font-size: 14px; flex: none; display: inline-flex; align-items: center; gap: 7px; justify-content: center; }
+  .btn.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--edge); }
+  .btn.danger { background: var(--panel2); color: var(--bad); border: 1px solid var(--edge); }
+  .tvlist { display: flex; flex-direction: column; gap: 8px; }
+  .tvitem { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--edge); text-align: left; }
+  .tvitem .i { font-size: 22px; color: var(--accent); flex: none; }
+  .tvitem div { flex: 1; min-width: 0; } .tvitem b { display: block; font-size: 14.5px; } .tvitem small { color: var(--dim); font-size: 12px; }
+  .tvitem.cur { border-color: var(--accent); }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--edge); font-size: 14px; }
+  .opt:last-child { border-bottom: 0; }
+  .opt small { display: block; color: var(--dim); font-size: 12px; margin-top: 2px; }
+  .switch { width: 46px; height: 26px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--edge); position: relative; flex: none; transition: .2s; }
+  .switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--dim); transition: .2s; }
+  .switch.on { background: var(--accent); border-color: transparent; } .switch.on::after { left: 22px; background: var(--accentInk); }
+  .seg { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--edge); }
+  .seg button { min-width: 32px; height: 30px; border-radius: 9px; font-size: 13px; font-weight: 700; color: var(--dim); }
+  .seg button.sel { background: var(--accent); color: var(--accentInk); }
+  .swatches { display: flex; gap: 10px; }
+  .swatches button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; }
+  .swatches button.sel { border-color: var(--text); }
+  .numgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+  .numgrid .key { height: 58px; font-size: 22px; font-weight: 700; }
+
+  /* ---------- pairing + toast ---------- */
+  .pair { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 94%, transparent); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 28px; text-align: center; }
+  .pair.show { display: flex; }
+  .pair .big { font-size: 64px; color: var(--accent); }
+  .pair h1 { margin: 0; font-size: 22px; }
+  .pair p { margin: 0; color: var(--dim); font-size: 14px; line-height: 1.6; max-width: 320px; }
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px); background: var(--panel2); border: 1px solid var(--edge); color: var(--text);
+    padding: 10px 16px; border-radius: 12px; font-size: 13.5px; opacity: 0; transition: .25s; z-index: 80; max-width: 88vw; text-align: center; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+  .toast.bad { border-color: var(--bad); }
+  .vol-pop { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 70; background: var(--panel2); border: 1px solid var(--edge); border-radius: 14px;
+    padding: 10px 14px; display: flex; align-items: center; gap: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; min-width: 210px; }
+  .vol-pop.show { opacity: 1; }
+  .vol-pop .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--edge); overflow: hidden; }
+  .vol-pop .bar i { display: block; height: 100%; background: var(--accent); width: 0; }
+  .vol-pop b { font-size: 13px; min-width: 24px; text-align: right; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <button class="who" id="whoBtn" title="Choose TV">
+      <span class="dot" id="dot"></span>
+      <span style="min-width:0"><b id="tvName">No TV yet</b><small id="tvSub">Tap to connect</small></span>
+    </button>
+    <button class="hbtn power" id="powerBtn" title="Power"><svg class="i"><use href="#i-power"/></svg></button>
+    <button class="hbtn" id="setBtn" title="Settings"><svg class="i"><use href="#i-cog"/></svg></button>
+  </header>
+
+  <nav>
+    <button data-tab="remote" class="sel"><svg class="i"><use href="#i-remote"/></svg>Remote</button>
+    <button data-tab="pad"><svg class="i"><use href="#i-pad"/></svg>Touchpad</button>
+    <button data-tab="apps"><svg class="i"><use href="#i-grid"/></svg>Apps</button>
+  </nav>
+
+  <div class="typebar" id="typebar">
+    <span>The TV wants text</span>
+    <button id="tbType"><svg class="i"><use href="#i-kbd"/></svg>Type</button>
+    <button id="tbVoice"><svg class="i"><use href="#i-mic"/></svg>Speak</button>
+  </div>
+
+  <main>
+    <!-- remote -->
+    <section class="view show" id="v-remote">
+      <div class="row">
+        <button class="key" data-btn="BACK"><svg class="i"><use href="#i-back"/></svg>Back</button>
+        <button class="key" data-btn="HOME"><svg class="i"><use href="#i-home"/></svg>Home</button>
+        <button class="key" data-btn="QMENU"><svg class="i"><use href="#i-sliders"/></svg>Settings</button>
+      </div>
+      <div class="dpad-wrap">
+        <div class="dpad">
+          <button class="arrow up" data-btn="UP" data-hold><svg class="i"><use href="#i-up"/></svg></button>
+          <button class="arrow left" data-btn="LEFT" data-hold><svg class="i"><use href="#i-left"/></svg></button>
+          <button class="arrow right" data-btn="RIGHT" data-hold><svg class="i"><use href="#i-right"/></svg></button>
+          <button class="arrow down" data-btn="DOWN" data-hold><svg class="i"><use href="#i-down"/></svg></button>
+          <button class="ok" data-btn="ENTER">OK</button>
+        </div>
+      </div>
+      <div class="rockers">
+        <div class="rock">
+          <button data-vol="1" data-hold><svg class="i"><use href="#i-plus"/></svg></button>
+          <span>VOL</span>
+          <button data-vol="-1" data-hold><svg class="i"><use href="#i-minus"/></svg></button>
+        </div>
+        <div class="mid">
+          <div class="row">
+            <button class="key" id="muteBtn" title="Mute"><svg class="i"><use href="#i-mute"/></svg></button>
+            <button class="key" id="micBtn" title="Voice typing"><svg class="i"><use href="#i-mic"/></svg></button>
+          </div>
+          <div class="row">
+            <button class="key" id="kbBtn" title="Keyboard"><svg class="i"><use href="#i-kbd"/></svg></button>
+            <button class="key" id="numBtn" title="Numbers"><svg class="i"><use href="#i-num"/></svg></button>
+          </div>
+        </div>
+        <div class="rock">
+          <button data-btn="CHANNELUP" data-hold><svg class="i"><use href="#i-up"/></svg></button>
+          <span>CH</span>
+          <button data-btn="CHANNELDOWN" data-hold><svg class="i"><use href="#i-down"/></svg></button>
+        </div>
+      </div>
+      <div class="row media">
+        <button class="key" data-btn="REWIND"><svg class="i"><use href="#i-rw"/></svg></button>
+        <button class="key" data-btn="PLAY"><svg class="i"><use href="#i-play"/></svg></button>
+        <button class="key" data-btn="PAUSE"><svg class="i"><use href="#i-pause"/></svg></button>
+        <button class="key" data-btn="FASTFORWARD"><svg class="i"><use href="#i-ff"/></svg></button>
+        <button class="key" id="inputBtn" title="Input"><svg class="i"><use href="#i-input"/></svg></button>
+      </div>
+      <div class="colors">
+        <button data-btn="RED" style="background-color:#e74c3c"></button>
+        <button data-btn="GREEN" style="background-color:#2ecc71"></button>
+        <button data-btn="YELLOW" style="background-color:#f1c40f"></button>
+        <button data-btn="BLUE" style="background-color:#3498db"></button>
+      </div>
+    </section>
+
+    <!-- touchpad -->
+    <section class="view" id="v-pad">
+      <div class="pad-top">
+        <button class="key" id="padSpeed">Speed 3</button>
+        <span class="grow"></span>
+        <button class="key" id="padKb"><svg class="i"><use href="#i-kbd"/></svg></button>
+        <button class="key" id="padMic"><svg class="i"><use href="#i-mic"/></svg></button>
+      </div>
+      <div class="pad-area" id="padArea">
+        <div class="pad-hint" id="padHint"><b>Move:</b> slide 1 finger &middot; <b>Click:</b> tap<br><b>Scroll:</b> slide 2 fingers, or use the strip on the right<br><b>Back:</b> tap with 2 fingers</div>
+        <div class="pad-scroll" id="padScroll"><svg class="i"><use href="#i-updown"/></svg></div>
+      </div>
+      <div class="pad-btns">
+        <button data-btn="BACK"><svg class="i"><use href="#i-back"/></svg>Back</button>
+        <button class="okb" id="padOk"><svg class="i"><use href="#i-tap"/></svg>Click</button>
+        <button data-btn="HOME"><svg class="i"><use href="#i-home"/></svg>Home</button>
+      </div>
+    </section>
+
+    <!-- apps -->
+    <section class="view" id="v-apps">
+      <div class="sec">Inputs</div>
+      <div class="inputs" id="inputs"></div>
+      <div class="sec">Apps <button id="appsRefresh">Refresh</button></div>
+      <div class="grid" id="apps"></div>
+    </section>
+  </main>
+
+  <div class="kbar" id="kbar">
+    <button id="kbClose" title="Close keyboard"><svg class="i"><use href="#i-down"/></svg></button>
+    <input id="kbIn" autocomplete="off" autocapitalize="sentences" spellcheck="true" enterkeyhint="go" placeholder="Type on the TV…">
+    <button id="kbDel" title="Delete"><svg class="i"><use href="#i-bksp"/></svg></button>
+    <button id="kbMic" title="Speak"><svg class="i"><use href="#i-mic"/></svg></button>
+    <button class="go" id="kbGo">Enter</button>
+  </div>
+</div>
+
+<!-- sheets -->
+<div class="shade" id="shade"></div>
+<section class="sheet" id="sheetTv">
+  <div class="grab"></div>
+  <h2>Your TV</h2>
+  <p>The phone and the TV must be on the <b>same Wi-Fi</b>. The first time, the TV asks you to allow this remote: press <b>Accept</b> on the TV.</p>
+  <h3>Found on your Wi-Fi <button class="btn ghost" id="scanBtn" style="height:30px;font-size:12px;float:right;margin-top:-8px">Search again</button></h3>
+  <div class="tvlist" id="tvlist"><div class="empty" style="padding:12px">Searching…</div></div>
+  <h3>Or type its IP address</h3>
+  <div class="field"><input id="ipIn" inputmode="decimal" placeholder="e.g. 192.168.1.40"><button class="btn" id="ipGo">Connect</button></div>
+  <p>On the TV: Settings → General → Network → Wi-Fi → Advanced settings shows the IP address.</p>
+</section>
+
+<section class="sheet" id="sheetSet">
+  <div class="grab"></div>
+  <h2>Settings</h2>
+  <h3>Turning the TV on</h3>
+  <p>The remote turns the TV on over Wi-Fi. On the TV, switch on <b>Settings → General → Devices → TV Management → Turn On via Wi-Fi</b> (called <b>Mobile TV On</b> on older TVs).</p>
+  <div class="field"><input id="macIn" placeholder="TV MAC address, e.g. A8:23:FE:12:34:56" autocapitalize="characters"><button class="btn ghost" id="macSave">Save</button></div>
+  <p id="macNote">Filled in by itself once the TV connects.</p>
+  <h3>Remote</h3>
+  <div class="opt"><div>Phone volume buttons<small>change the TV's volume while the app is open</small></div><button class="switch" id="optVolKeys"></button></div>
+  <div class="opt"><div>Vibrate on press</div><button class="switch" id="optBuzz"></button></div>
+  <div class="opt"><div>Touchpad speed</div><div class="seg" id="optSpeed"></div></div>
+  <div class="opt"><div>Color</div><div class="swatches" id="optColor"></div></div>
+  <h3>This TV</h3>
+  <div class="field" style="flex-wrap:wrap">
+    <button class="btn ghost" id="changeTv">Change TV</button>
+    <button class="btn danger" id="forgetTv">Forget pairing</button>
+  </div>
+  <p id="aboutTv"></p>
+</section>
+
+<section class="sheet" id="sheetNum">
+  <div class="grab"></div>
+  <h2>Numbers</h2>
+  <div class="numgrid" id="numgrid"></div>
+</section>
+
+<div class="pair" id="pair">
+  <div class="big"><svg class="i"><use href="#i-tv"/></svg></div>
+  <h1>Press Accept on the TV</h1>
+  <p>Your TV is asking whether to allow this remote. Use the TV's own remote to choose <b style="color:var(--text)">Accept</b>. You only do this once.</p>
+  <button class="btn ghost" id="pairCancel">Cancel</button>
+</div>
+<div class="vol-pop" id="volPop"><svg class="i" style="font-size:18px;color:var(--accent)"><use href="#i-vol"/></svg><div class="bar"><i id="volFill"></i></div><b id="volNum">0</b></div>
+<div class="toast" id="toast"></div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></symbol>
+    <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-remote" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="8" r="2"/><path d="M10 14h.01M14 14h.01M10 17h.01M14 17h.01"/></symbol>
+    <symbol id="i-pad" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M3 13h18M12 13v4M8 21h8"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-updown" viewBox="0 0 24 24"><path d="m7 8 5-5 5 5M7 16l5 5 5-5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></symbol>
+    <symbol id="i-kbd" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M7 16h10"/></symbol>
+    <symbol id="i-num" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4v16M17 4v16"/></symbol>
+    <symbol id="i-rw" viewBox="0 0 24 24"><path d="M11 19 2 12l9-7zM22 19l-9-7 9-7z"/></symbol>
+    <symbol id="i-ff" viewBox="0 0 24 24"><path d="m13 19 9-7-9-7zM2 19l9-7-9-7z"/></symbol>
+    <symbol id="i-input" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8M10 11h6M13 8l3 3-3 3"/></symbol>
+    <symbol id="i-bksp" viewBox="0 0 24 24"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1zM16 9l-5 6M11 9l5 6"/></symbol>
+    <symbol id="i-tap" viewBox="0 0 24 24"><path d="M9 11V5a2 2 0 0 1 4 0v6l4.5.9a2 2 0 0 1 1.6 2.3L18 20H10l-4-5a1.6 1.6 0 0 1 2.5-2L9 14"/></symbol>
+    <symbol id="i-tv" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8M12 18v3"/></symbol>
+  </defs>
+</svg>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const NATIVE = window.Native || null;
+
+// ================= saved settings =================
+const S = Object.assign({ ip: '', name: '', mac: '', keys: {}, speed: 3, volKeys: true, buzz: true, color: '#4dafea' },
+  JSON.parse(localStorage.getItem('tvremote') || '{}'));
+const save = () => localStorage.setItem('tvremote', JSON.stringify(S));
+
+function buzz(ms = 12) {
+  if (!S.buzz) return;
+  if (NATIVE) NATIVE.vibrate(ms); else if (navigator.vibrate) navigator.vibrate(ms);
+}
+let toastT = 0;
+function toast(msg, bad) {
+  const t = $('toast'); t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// ================= sockets (Android does them natively; a browser falls back to WebSocket) =================
+const browserSocks = {};
+function sockOpen(id, url) {
+  if (NATIVE) return NATIVE.open(id, url);
+  try {
+    const w = new WebSocket(url); browserSocks[id] = w;
+    w.onopen = () => browserSocks[id] === w && __ws(id, 'open', '');
+    w.onmessage = e => browserSocks[id] === w && __ws(id, 'msg', e.data);
+    w.onerror = () => { if (browserSocks[id] === w) { delete browserSocks[id]; __ws(id, 'error', 'error'); } };
+    w.onclose = () => { if (browserSocks[id] === w) { delete browserSocks[id]; __ws(id, 'close', ''); } };
+  } catch (e) { setTimeout(() => __ws(id, 'error', String(e)), 0); }
+}
+function sockSend(id, text) {
+  if (NATIVE) return NATIVE.send(id, text);
+  const w = browserSocks[id]; if (w && w.readyState === 1) { w.send(text); return true; } return false;
+}
+function sockClose(id) {
+  if (NATIVE) return NATIVE.close(id);
+  const w = browserSocks[id]; delete browserSocks[id]; if (w) try { w.close(); } catch {}
+}
+
+// ================= LG webOS (SSAP) =================
+// The same registration manifest LG's own remote app uses; the TV shows "Allow this device?" the first time.
+const SIGNATURE = 'eyJhbGdvcml0aG0iOiJSU0EtU0hBMjU2Iiwia2V5SWQiOiJ0ZXN0LXNpZ25pbmctY2VydCIsInNpZ25hdHVyZVZlcnNpb24iOjF9.hrVRgjCwXVvE2OOSpDZ58hR+59aFNwYDyjQgKk3auukd7pcegmE2CzPCa0bJ0ZsRAcKkCTJrWo5iDzNhMBWRyaMOv5zWSrthlf7G128qvIlpMT0YNY+n/FaOHE73uLrS/g7swl3/qH/BGFG2Hu4RlL48eb3lLKqTt2xKHdCs6Cd4RMfJPYnzgvI4BNrFUKsjkcu+WD4OO2A27Pq1n50cMchmcaXadJhGrOqH5YmHdOCj5NSHzJYrsW0HPlpuAx/ECMeIZYDh6RMqaFM2DXzdKX9NmmyqzJ3o/0lkk/N97gfVRLW5hA29yeAwaCViZNCP8iC9aO0q9fQojoa7NQnAtw==';
+const MANIFEST = {
+  appVersion: '1.1', manifestVersion: 1,
+  permissions: ['LAUNCH', 'LAUNCH_WEBAPP', 'APP_TO_APP', 'CLOSE', 'TEST_OPEN', 'TEST_PROTECTED', 'CONTROL_AUDIO', 'CONTROL_DISPLAY', 'CONTROL_INPUT_JOYSTICK',
+    'CONTROL_INPUT_MEDIA_RECORDING', 'CONTROL_INPUT_MEDIA_PLAYBACK', 'CONTROL_INPUT_TV', 'CONTROL_POWER', 'CONTROL_TV_SCREEN', 'READ_APP_STATUS', 'READ_CURRENT_CHANNEL',
+    'READ_INPUT_DEVICE_LIST', 'READ_NETWORK_STATE', 'READ_RUNNING_APPS', 'READ_TV_CHANNEL_LIST', 'WRITE_NOTIFICATION_TOAST', 'READ_POWER_STATE', 'READ_COUNTRY_INFO',
+    'CONTROL_INPUT_TEXT', 'CONTROL_MOUSE_AND_KEYBOARD', 'READ_INSTALLED_APPS', 'READ_SETTINGS'],
+  signatures: [{ signature: SIGNATURE, signatureVersion: 1 }],
+  signed: {
+    appId: 'com.lge.test', created: '20140509',
+    localizedAppNames: { '': 'LG Remote App', 'ko-KR': '리모컨 앱', 'zxx-XX': 'ЛГ Rэмotэ AПП' },
+    localizedVendorNames: { '': 'LG Electronics' },
+    permissions: ['TEST_SECURE', 'CONTROL_INPUT_TEXT', 'CONTROL_MOUSE_AND_KEYBOARD', 'READ_INSTALLED_APPS', 'READ_LGE_SDX', 'READ_NOTIFICATIONS', 'SEARCH',
+      'WRITE_SETTINGS', 'WRITE_NOTIFICATION_ALERT', 'CONTROL_POWER', 'READ_CURRENT_CHANNEL', 'READ_RUNNING_APPS', 'READ_UPDATE_INFO', 'UPDATE_FROM_REMOTE_APP',
+      'READ_LGE_TV_INPUT_EVENTS', 'READ_TV_CURRENT_TIME'],
+    serial: '2f930e2d2cfe083771f68e4fe7bb07', vendorId: 'com.lge',
+  },
+};
+
+const tv = {
+  state: 'idle',        // idle | connecting | pairing | ready
+  ip: '', urls: [], urlIdx: 0, gen: 0,
+  seq: 0, pending: new Map(), subs: new Map(),
+  ptrReady: false, ptrQueue: [],
+  vol: null, muted: false, app: '', apps: [], inputs: [], kbFocus: false,
+  retry: 0, retryT: 0,
+};
+
+function setStatus(state, sub) {
+  tv.state = state;
+  $('dot').className = 'dot' + (state === 'ready' ? ' ok' : state === 'idle' ? '' : ' wait');
+  $('tvName').textContent = S.name || (S.ip ? 'LG TV' : 'No TV yet');
+  $('tvSub').textContent = sub != null ? sub : state === 'ready' ? (tv.app || 'Connected') : state === 'idle' ? (S.ip ? 'Not connected · tap to retry' : 'Tap to connect') : 'Connecting…';
+  $('pair').classList.toggle('show', state === 'pairing');
+}
+
+function connect(ip) {
+  ip = (ip || '').trim();
+  if (!ip) return;
+  disconnect(true);
+  tv.gen++; tv.ip = ip;
+  tv.urls = [`wss://${ip}:3001`, `ws://${ip}:3000`];   // newer TVs only allow the secure port
+  tv.urlIdx = 0;
+  setStatus('connecting');
+  sockOpen('main', tv.urls[0]);
+}
+function disconnect(quiet) {
+  clearTimeout(tv.retryT);
+  sockClose('main'); sockClose('ptr');
+  tv.ptrReady = false; tv.ptrQueue = [];
+  for (const p of tv.pending.values()) p.reject(new Error('disconnected'));
+  tv.pending.clear(); tv.subs.clear();
+  if (!quiet) setStatus('idle');
+}
+function scheduleRetry() {
+  clearTimeout(tv.retryT);
+  if (!S.ip) return;
+  const wait = Math.min(15000, 1500 * Math.pow(1.6, tv.retry++));
+  tv.retryT = setTimeout(() => { if (tv.state !== 'ready') connect(S.ip); }, wait);
+}
+
+function register() {
+  const payload = { forcePairing: false, pairingType: 'PROMPT', manifest: MANIFEST };
+  const key = S.keys[tv.ip]; if (key) payload['client-key'] = key;
+  sockSend('main', JSON.stringify({ type: 'register', id: 'register_0', payload }));
+}
+
+function req(uri, payload, subscribe) {
+  return new Promise((resolve, reject) => {
+    if (tv.state !== 'ready') return reject(new Error('Not connected to the TV'));
+    const id = (subscribe ? 'sub_' : 'req_') + (++tv.seq);
+    const msg = { type: subscribe ? 'subscribe' : 'request', id, uri: 'ssap://' + uri };
+    if (payload) msg.payload = payload;
+    if (subscribe) { tv.subs.set(id, subscribe); resolve(id); }
+    else tv.pending.set(id, { resolve, reject, t: setTimeout(() => { if (tv.pending.delete(id)) reject(new Error('The TV did not answer')); }, 8000) });
+    if (!sockSend('main', JSON.stringify(msg))) { tv.pending.delete(id); tv.subs.delete(id); reject(new Error('Not connected to the TV')); }
+  });
+}
+const call = (uri, payload) => req(uri, payload).catch(e => { toast(e.message, true); throw e; });
+const sub = (uri, fn, payload) => req(uri, payload, fn).catch(() => {});
+
+window.__ws = function (id, ev, data) {
+  if (id === 'ptr') return ptrEvent(ev, data);
+  if (id !== 'main') return;
+  if (ev === 'open') return register();
+  if (ev === 'error' || ev === 'close') {
+    const wasReady = tv.state === 'ready' || tv.state === 'pairing';
+    tv.ptrReady = false; sockClose('ptr');
+    if (!wasReady && tv.urlIdx + 1 < tv.urls.length && tv.state === 'connecting') { tv.urlIdx++; return sockOpen('main', tv.urls[tv.urlIdx]); }
+    for (const p of tv.pending.values()) { clearTimeout(p.t); p.reject(new Error('disconnected')); }
+    tv.pending.clear(); tv.subs.clear(); tv.kbFocus = false; showTypebar();
+    setStatus('idle', wasReady ? 'Connection lost · reconnecting…' : 'TV not found · is it on and on this Wi-Fi?');
+    return scheduleRetry();
+  }
+  let m; try { m = JSON.parse(data); } catch { return; }
+  if (m.id === 'register_0') {
+    if (m.type === 'response' && m.payload && m.payload.pairingType === 'PROMPT') return setStatus('pairing', 'Waiting for Accept on the TV');
+    if (m.type === 'registered') {
+      S.keys[tv.ip] = m.payload['client-key']; S.ip = tv.ip; save();
+      tv.retry = 0; setStatus('ready');
+      return onReady();
+    }
+    if (m.type === 'error') {
+      setStatus('idle', 'The TV said no');
+      toast(/denied|cancel|reject/i.test(m.error || '') ? 'The TV declined. Try again and press Accept.' : 'Pairing failed: ' + (m.error || 'unknown'), true);
+      if (S.keys[tv.ip]) { delete S.keys[tv.ip]; save(); }
+      return sockClose('main');
+    }
+    return;
+  }
+  const p = tv.pending.get(m.id);
+  if (p) {
+    tv.pending.delete(m.id); clearTimeout(p.t);
+    if (m.type === 'error' || (m.payload && m.payload.returnValue === false)) p.reject(new Error((m.payload && m.payload.errorText) || m.error || 'The TV refused that'));
+    else p.resolve(m.payload || {});
+    return;
+  }
+  const fn = tv.subs.get(m.id);
+  if (fn && m.payload) fn(m.payload);
+};
+
+// ---- after pairing: pointer socket, volume, current app, keyboard focus, apps, inputs, MAC ----
+function onReady() {
+  openPointer();
+  sub('audio/getVolume', p => {
+    const vs = p.volumeStatus || p;
+    if (typeof vs.volume === 'number') tv.vol = vs.volume;
+    tv.muted = !!(vs.muteStatus != null ? vs.muteStatus : vs.muted);
+    $('muteBtn').classList.toggle('lit', tv.muted);
+  });
+  sub('com.webos.applicationManager/getForegroundAppInfo', p => {
+    tv.appId = p.appId || '';
+    const a = tv.apps.find(x => x.id === tv.appId);
+    tv.app = a ? a.title : prettyAppId(tv.appId);
+    if (tv.state === 'ready') setStatus('ready');
+    markCurrentApp();
+  });
+  sub('com.webos.service.ime/registerRemoteKeyboard', p => {
+    const w = p.currentWidget || {};
+    tv.kbFocus = !!w.focus;
+    showTypebar();
+  });
+  loadApps(); loadInputs();
+  req('system/getSystemInfo').then(p => {
+    if (p.modelName && !S.name) { S.name = 'LG ' + p.modelName; save(); setStatus('ready'); }
+    tv.model = p.modelName || '';
+    aboutTv();
+  }).catch(() => {});
+  req('com.webos.service.connectionmanager/getinfo').then(p => {
+    const wired = p.wiredInfo || {}, wifi = p.wifiInfo || {};
+    const mac = (wired.state === 'connected' && wired.macAddress) || wifi.macAddress || wired.macAddress;
+    if (mac && mac !== S.mac) { S.mac = mac.toUpperCase(); save(); $('macIn').value = S.mac; }
+    aboutTv();
+  }).catch(() => {});
+}
+const prettyAppId = id => !id ? '' : id === 'com.webos.app.livetv' ? 'Live TV' : id.startsWith('com.webos.app.hdmi') ? 'HDMI ' + id.slice(18) : id.replace(/^com\.(webos|lge)\.app\./, '').replace(/[._-]+/g, ' ');
+
+// ---- pointer socket: buttons, touchpad moves, clicks, scrolling ----
+function openPointer() {
+  req('com.webos.service.networkinput/getPointerInputSocket').then(p => {
+    if (!p.socketPath) throw new Error('no pointer socket');
+    sockOpen('ptr', p.socketPath);
+  }).catch(() => setTimeout(() => tv.state === 'ready' && !tv.ptrReady && openPointer(), 3000));
+}
+function ptrEvent(ev) {
+  if (ev === 'open') { tv.ptrReady = true; const q = tv.ptrQueue.splice(0); q.forEach(s => sockSend('ptr', s)); return; }
+  if (ev === 'close' || ev === 'error') { tv.ptrReady = false; if (tv.state === 'ready') setTimeout(() => tv.state === 'ready' && !tv.ptrReady && openPointer(), 1000); }
+}
+function ptr(s) {
+  if (tv.state !== 'ready') { notConnected(); return; }
+  if (tv.ptrReady && sockSend('ptr', s)) return;
+  if (tv.ptrQueue.length < 20) tv.ptrQueue.push(s);
+}
+let lastNotConnected = 0;
+function notConnected() {
+  if (Date.now() - lastNotConnected < 2500) return; lastNotConnected = Date.now();
+  if (!S.ip) { openSheet('sheetTv'); startScan(); }
+  else { toast(tv.state === 'pairing' ? 'Press Accept on the TV first' : 'Not connected to the TV yet', true); if (tv.state === 'idle') connect(S.ip); }
+}
+const button = name => ptr(`type:button\nname:${name}\n\n`);
+
+// ================= buttons =================
+// data-btn = an LG remote button; data-hold = repeats while held
+function bindPress(el, fn) {
+  let t1 = 0, t2 = 0;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); };
+  if (el.hasAttribute('data-hold')) {
+    el.addEventListener('pointerdown', e => { e.preventDefault(); buzz(); fn(); stop(); t1 = setTimeout(() => { t2 = setInterval(fn, 110); }, 420); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, stop));
+    el.addEventListener('contextmenu', e => e.preventDefault());
+  } else el.addEventListener('click', () => { buzz(); fn(); });
+}
+document.querySelectorAll('[data-btn]').forEach(el => bindPress(el, () => button(el.dataset.btn)));
+document.querySelectorAll('[data-vol]').forEach(el => bindPress(el, () => volStep(+el.dataset.vol)));
+
+let volPopT = 0;
+function volStep(d) {
+  if (tv.state !== 'ready') return notConnected();
+  req(d > 0 ? 'audio/volumeUp' : 'audio/volumeDown').catch(() => button(d > 0 ? 'VOLUMEUP' : 'VOLUMEDOWN'));
+  if (tv.vol != null) { tv.vol = Math.max(0, Math.min(100, tv.vol + d)); showVol(); }
+}
+function showVol() {
+  $('volFill').style.width = tv.vol + '%'; $('volNum').textContent = tv.muted ? 'Mute' : tv.vol;
+  $('volPop').classList.add('show'); clearTimeout(volPopT); volPopT = setTimeout(() => $('volPop').classList.remove('show'), 1200);
+}
+window.__hwVol = d => volStep(d);
+$('muteBtn').onclick = () => {
+  buzz(); if (tv.state !== 'ready') return notConnected();
+  tv.muted = !tv.muted; $('muteBtn').classList.toggle('lit', tv.muted);
+  call('audio/setMute', { mute: tv.muted }).catch(() => button('MUTE'));
+  if (tv.vol != null) showVol();
+};
+$('inputBtn').onclick = () => { buzz(); showTab('apps'); };
+
+// ---- power: off through the TV, on with Wake-on-LAN ----
+let wakeUntil = 0;
+$('powerBtn').onclick = () => {
+  buzz(25);
+  if (tv.state === 'ready') { call('system/turnOff').then(() => { toast('TV turning off'); }).catch(() => button('POWER')); return; }
+  if (!S.mac) { toast('To turn the TV on, add its MAC address in Settings', true); return openSheet('sheetSet'); }
+  if (!NATIVE) return toast('Turning on works in the Android app', true);
+  NATIVE.wake(S.mac, S.ip || '');
+  wakeUntil = Date.now() + 25000; setStatus('connecting', 'Turning the TV on…');
+  const tryConnect = () => { if (tv.state === 'ready' || Date.now() > wakeUntil) return; if (tv.state === 'idle' || tv.state === 'connecting') connect(S.ip); setTimeout(tryConnect, 4000); };
+  setTimeout(tryConnect, 2500);
+};
+window.__wake = (ok, err) => { if (!ok) toast('Could not send the power-on signal: ' + err, true); };
+
+// ================= tabs =================
+function showTab(name) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('sel', b.dataset.tab === name));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('show', v.id === 'v-' + name));
+  if (name === 'apps' && tv.state === 'ready' && !tv.apps.length) loadApps();
+  localStorage.setItem('tvremote-tab', name);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { buzz(8); showTab(b.dataset.tab); });
+
+// ================= touchpad =================
+// Same feel as PC Mode's trackpad: 1 finger moves, tap clicks, 2 fingers scroll, a 2-finger tap is Back.
+const pad = { ax: 0, ay: 0, sy: 0, pts: new Map(), mode: '', t0: 0, moved: 0, mx: 0, my: 0, raf: 0, twoLift: false };
+const GAIN = [0, 1.0, 1.4, 1.9, 2.5, 3.2];
+function padFlush() {
+  pad.raf = 0;
+  const x = Math.trunc(pad.mx), y = Math.trunc(pad.my);
+  if (x || y) { pad.mx -= x; pad.my -= y; ptr(`type:move\ndx:${x}\ndy:${y}\ndown:0\n\n`); }
+  const s = Math.trunc(pad.sy);
+  if (s) { pad.sy -= s; ptr(`type:scroll\ndx:0\ndy:${s}\n\n`); }
+}
+const padQueue = () => { if (!pad.raf) pad.raf = setTimeout(padFlush, 16); };   // ~60 updates a second
+function padMove(dx, dy, dt) {
+  const speed = Math.hypot(dx, dy) / Math.max(4, dt);
+  const g = GAIN[S.speed] * (1 + Math.min(2.2, speed * 0.9));
+  pad.mx += dx * g; pad.my += dy * g; padQueue();
+}
+function padScroll(dy) { pad.sy += dy * -0.6; padQueue(); }   // finger up = page goes down, like on the phone
+const padArea = $('padArea');
+padArea.addEventListener('pointerdown', e => {
+  e.preventDefault(); try { padArea.setPointerCapture(e.pointerId); } catch {}
+  const now = performance.now();
+  pad.pts.set(e.pointerId, { x: e.clientX, y: e.clientY, t: now, scroll: e.target.closest('#padScroll') });
+  padArea.classList.add('touch');
+  if (pad.pts.size === 1) { pad.mode = e.target.closest('#padScroll') ? 'strip' : 'one'; pad.t0 = now; pad.moved = 0; }
+  else if (pad.pts.size === 2) { pad.mode = 'two'; pad.t0 = now; pad.moved = 0; pad.twoLift = false; }
+});
+padArea.addEventListener('pointermove', e => {
+  const p = pad.pts.get(e.pointerId); if (!p) return;
+  const now = performance.now(), dx = e.clientX - p.x, dy = e.clientY - p.y, dt = now - p.t;
+  p.x = e.clientX; p.y = e.clientY; p.t = now;
+  pad.moved += Math.hypot(dx, dy);
+  if (pad.mode === 'two') { if (!pad.twoLift) padScroll(dy / 2); return; }
+  if (pad.mode === 'strip') return padScroll(dy * 1.4);
+  if (pad.mode === 'one') padMove(dx, dy, dt);
+});
+function padUp(e, cancel) {
+  if (!pad.pts.delete(e.pointerId)) return;
+  const quick = performance.now() - pad.t0 < 260, still = pad.moved < 9;
+  if (pad.mode === 'two') {
+    if (!pad.pts.size) { if (!cancel && quick && still) { buzz(); button('BACK'); } pad.mode = ''; }
+    else pad.twoLift = true;
+  } else if (pad.mode === 'one' || pad.mode === 'strip') {
+    if (!cancel && quick && still && pad.mode === 'one') { buzz(8); ptr('type:click\n\n'); }
+    pad.mode = '';
+  } else if (!pad.pts.size) pad.mode = '';
+  if (!pad.pts.size) padArea.classList.remove('touch');
+}
+padArea.addEventListener('pointerup', e => padUp(e, false));
+padArea.addEventListener('pointercancel', e => padUp(e, true));
+$('padOk').onclick = () => { buzz(); ptr('type:click\n\n'); };
+function speedLabel() { $('padSpeed').textContent = 'Speed ' + S.speed; }
+$('padSpeed').onclick = () => { buzz(8); S.speed = S.speed % 5 + 1; save(); speedLabel(); buildSettings(); };
+
+// ================= keyboard + voice typing =================
+// Typing goes through a hidden-ish text box so the phone's own keyboard and autocorrect work;
+// whatever changes in it is replayed on the TV with insertText / deleteCharacters.
+const kbIn = $('kbIn'), KB_BASE = '  ';
+let kbPrev = KB_BASE, kbComposing = false, kbChain = Promise.resolve();
+const tvq = (uri, payload) => { kbChain = kbChain.then(() => req(uri, payload)).catch(e => toast(e.message, true)); return kbChain; };
+function kbReset() { kbIn.value = KB_BASE; kbPrev = KB_BASE; try { kbIn.setSelectionRange(KB_BASE.length, KB_BASE.length); } catch {} }
+function kbSync() {
+  const v = kbIn.value; let i = 0; const n = Math.min(v.length, kbPrev.length);
+  while (i < n && v[i] === kbPrev[i]) i++;
+  const del = kbPrev.length - i, add = v.slice(i); kbPrev = v;
+  if (tv.state !== 'ready') return notConnected();
+  if (del > 0) tvq('com.webos.service.ime/deleteCharacters', { count: del });
+  if (add) {
+    const text = add.replace(/\n/g, '');
+    if (text) tvq('com.webos.service.ime/insertText', { text, replace: 0 });
+    if (add.includes('\n')) tvq('com.webos.service.ime/sendEnterKey');
+  }
+  if (!kbComposing && (v.length < KB_BASE.length || v.length > 60 || !v.startsWith(KB_BASE))) kbReset();
+}
+kbIn.addEventListener('input', kbSync);
+kbIn.addEventListener('compositionstart', () => kbComposing = true);
+kbIn.addEventListener('compositionend', () => { kbComposing = false; kbSync(); });
+kbIn.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); buzz(); if (tv.state === 'ready') tvq('com.webos.service.ime/sendEnterKey'); kbReset(); }
+  else if (e.key === 'Backspace' && kbIn.value === KB_BASE) { e.preventDefault(); if (tv.state === 'ready') tvq('com.webos.service.ime/deleteCharacters', { count: 1 }); }
+});
+function kbOpen() { $('kbar').classList.add('show'); kbReset(); kbIn.focus(); }
+function kbClose() { kbIn.blur(); $('kbar').classList.remove('show'); }
+const keep = el => { el.addEventListener('pointerdown', e => e.preventDefault()); el.addEventListener('mousedown', e => e.preventDefault()); };
+['kbDel', 'kbGo', 'kbMic'].forEach(id => keep($(id)));
+$('kbBtn').onclick = $('padKb').onclick = $('tbType').onclick = () => { buzz(); $('kbar').classList.contains('show') && document.activeElement === kbIn ? kbClose() : kbOpen(); };
+$('kbClose').onclick = () => { buzz(); kbClose(); };
+$('kbDel').onclick = () => { buzz(); if (tv.state === 'ready') tvq('com.webos.service.ime/deleteCharacters', { count: 1 }); else notConnected(); };
+$('kbGo').onclick = () => { buzz(); if (tv.state === 'ready') tvq('com.webos.service.ime/sendEnterKey'); else notConnected(); kbReset(); };
+kbIn.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== kbIn) $('kbar').classList.remove('show'); }, 150));
+
+function showTypebar() { $('typebar').classList.toggle('show', tv.state === 'ready' && tv.kbFocus && !$('kbar').classList.contains('show')); }
+new MutationObserver(showTypebar).observe($('kbar'), { attributes: true, attributeFilter: ['class'] });
+
+// Voice typing: Android's speech recognizer (the Google voice typing screen), then the words go into the TV's text box.
+let voiceAutoEnter = false;
+function startVoice() {
+  buzz(20);
+  if (tv.state !== 'ready') return notConnected();
+  voiceAutoEnter = !tv.kbFocus;
+  if (NATIVE) return NATIVE.voice(tv.kbFocus ? 'Speak to type on the TV' : 'Speak — it goes into the TV’s search or text box');
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast('Voice typing works in the Android app', true);
+  const r = new SR(); r.lang = navigator.language || 'en-US';
+  r.onresult = e => window.__voice(e.results[0][0].transcript, null);
+  r.onerror = e => window.__voice(null, e.error);
+  r.start(); toast('Listening…');
+}
+window.__voice = (text, err) => {
+  if (err) return toast(err, true);
+  text = (text || '').trim(); if (!text) return;
+  tvq('com.webos.service.ime/insertText', { text, replace: 0 });
+  toast(tv.kbFocus || !voiceAutoEnter ? '“' + text + '” → TV' : '“' + text + '” sent. If nothing showed up, open a search box on the TV first.');
+};
+$('micBtn').onclick = $('padMic').onclick = $('tbVoice').onclick = $('kbMic').onclick = startVoice;
+
+// ================= apps + inputs =================
+function iconUrl(u) {
+  if (!u) return '';
+  return u.replace(/^https:\/\/([\d.]+):3001\//, 'http://$1:3000/');   // the secure port's certificate can't be checked by an <img>
+}
+function loadApps() {
+  if (tv.state !== 'ready') return renderApps();
+  req('com.webos.applicationManager/listLaunchPoints').then(p => {
+    tv.apps = (p.launchPoints || []).filter(a => a.title && !a.hidden).map(a => ({ id: a.id, title: a.title, icon: iconUrl(a.largeIcon || a.icon || a.mediumLargeIcon), bg: a.bgColor || a.iconColor || '' }));
+    renderApps();
+    if (tv.appId) { const a = tv.apps.find(x => x.id === tv.appId); if (a) { tv.app = a.title; setStatus('ready'); } }
+  }).catch(() => renderApps());
+}
+const COLORS = ['#e74c3c', '#e67e22', '#2ecc71', '#16a085', '#3498db', '#9b59b6', '#e84393', '#636e72'];
+function renderApps() {
+  const g = $('apps'); g.innerHTML = '';
+  if (!tv.apps.length) { g.innerHTML = `<div class="empty" style="grid-column:1/-1">${tv.state === 'ready' ? 'Loading apps…' : 'Connect to your TV to see its apps.'}</div>`; return; }
+  tv.apps.forEach((a, i) => {
+    const b = document.createElement('button'); b.className = 'tile'; b.dataset.id = a.id;
+    const ic = document.createElement('div'); ic.className = 'ic';
+    const letter = () => { ic.textContent = a.title.trim()[0].toUpperCase(); ic.style.background = a.bg || COLORS[i % COLORS.length]; };
+    if (a.icon) { const img = new Image(); img.alt = ''; img.loading = 'lazy'; img.onerror = () => { img.remove(); letter(); }; img.src = a.icon; ic.appendChild(img); if (a.bg) ic.style.background = a.bg; }
+    else letter();
+    const s = document.createElement('span'); s.textContent = a.title;
+    b.append(ic, s);
+    b.onclick = () => { buzz(); call('system.launcher/launch', { id: a.id }).then(() => toast('Opening ' + a.title)).catch(() => {}); };
+    g.appendChild(b);
+  });
+  markCurrentApp();
+}
+function markCurrentApp() { document.querySelectorAll('#apps .tile').forEach(t => t.classList.toggle('now', t.dataset.id === tv.appId)); renderInputsSel(); }
+function loadInputs() {
+  req('tv/getExternalInputList').then(p => { tv.inputs = (p.devices || []).map(d => ({ id: d.id, label: d.label || d.id, appId: d.appId })); renderInputs(); }).catch(() => renderInputs());
+}
+function renderInputs() {
+  const w = $('inputs'); w.innerHTML = '';
+  const list = [{ id: '__live', label: 'Live TV', appId: 'com.webos.app.livetv' }].concat(tv.inputs);
+  if (tv.state !== 'ready') { w.innerHTML = '<div class="empty" style="padding:6px 2px;text-align:left">Not connected.</div>'; return; }
+  list.forEach(d => {
+    const b = document.createElement('button'); b.className = 'chip'; b.dataset.app = d.appId || '';
+    b.innerHTML = '<svg class="i"><use href="#i-input"/></svg>'; b.append(d.label);
+    b.onclick = () => {
+      buzz();
+      if (d.id === '__live') call('system.launcher/launch', { id: 'com.webos.app.livetv' }).catch(() => {});
+      else call('tv/switchInput', { inputId: d.id }).then(() => toast('Switching to ' + d.label)).catch(() => {});
+    };
+    w.appendChild(b);
+  });
+  renderInputsSel();
+}
+function renderInputsSel() { document.querySelectorAll('#inputs .chip').forEach(c => c.classList.toggle('sel', !!c.dataset.app && c.dataset.app === tv.appId)); }
+$('appsRefresh').onclick = () => { buzz(); loadApps(); loadInputs(); };
+
+// ================= sheets =================
+let openSheetId = '';
+function openSheet(id) {
+  closeSheet(); openSheetId = id;
+  $('shade').classList.add('show'); $(id).classList.add('show');
+}
+function closeSheet() {
+  if (!openSheetId) return false;
+  $(openSheetId).classList.remove('show'); $('shade').classList.remove('show'); openSheetId = ''; return true;
+}
+$('shade').onclick = closeSheet;
+$('setBtn').onclick = () => { buzz(8); buildSettings(); openSheet('sheetSet'); };
+$('whoBtn').onclick = () => {
+  buzz(8);
+  if (S.ip && tv.state === 'idle') { connect(S.ip); return; }
+  openSheet('sheetTv'); startScan();
+};
+$('changeTv').onclick = () => { openSheet('sheetTv'); startScan(); };
+$('forgetTv').onclick = () => {
+  if (!S.ip) return;
+  delete S.keys[S.ip]; S.ip = ''; S.name = ''; S.mac = ''; save();
+  disconnect(); tv.apps = []; tv.inputs = []; renderApps(); renderInputs(); closeSheet(); toast('Forgot this TV');
+  openSheet('sheetTv'); startScan();
+};
+$('numBtn').onclick = () => { buzz(8); openSheet('sheetNum'); };
+['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DASH', '0', 'ENTER'].forEach(k => {
+  const b = document.createElement('button'); b.className = 'key';
+  b.textContent = k === 'DASH' ? '–' : k === 'ENTER' ? 'OK' : k;
+  b.onclick = () => { buzz(); button(k); };
+  $('numgrid').appendChild(b);
+});
+$('pairCancel').onclick = () => { disconnect(); setStatus('idle', 'Pairing cancelled'); };
+
+// ---- finding TVs ----
+let found = [];
+function startScan() {
+  renderFound(true);
+  if (!NATIVE) { renderFound(false); return; }
+  found = []; NATIVE.discover();
+}
+window.__found = list => { found = list || []; renderFound(true); };
+window.__foundDone = list => { found = list || found; renderFound(false); };
+window.__foundError = err => { toast('Search failed: ' + err, true); renderFound(false); };
+function renderFound(searching) {
+  const l = $('tvlist'); l.innerHTML = '';
+  const all = found.slice();
+  if (S.ip && !all.some(t => t.ip === S.ip)) all.unshift({ ip: S.ip, name: S.name || 'LG TV', saved: true });
+  all.forEach(t => {
+    const b = document.createElement('button'); b.className = 'tvitem' + (t.ip === S.ip ? ' cur' : '');
+    b.innerHTML = '<svg class="i"><use href="#i-tv"/></svg><div><b></b><small></small></div>';
+    b.querySelector('b').textContent = t.name;
+    b.querySelector('small').textContent = t.ip + (t.ip === S.ip ? (tv.state === 'ready' ? ' · connected' : ' · saved') : '');
+    b.onclick = () => { buzz(); pickTv(t.ip, t.name); };
+    l.appendChild(b);
+  });
+  if (!all.length) l.innerHTML = `<div class="empty" style="padding:12px">${searching ? 'Searching…' : NATIVE ? 'No LG TV found. Make sure it is on and on the same Wi-Fi, or type its IP below.' : 'Searching needs the Android app. Type the IP below.'}</div>`;
+  else if (searching) l.insertAdjacentHTML('beforeend', '<div class="empty" style="padding:6px">Searching…</div>');
+}
+function pickTv(ip, name) {
+  if (ip !== S.ip) { S.mac = ''; S.name = name && !/^LG TV \(/.test(name) ? name : ''; }
+  S.ip = ip; save(); closeSheet(); connect(ip);
+}
+$('scanBtn').onclick = () => { buzz(8); startScan(); };
+$('ipGo').onclick = () => {
+  const ip = $('ipIn').value.trim();
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return toast('Type an address like 192.168.1.40', true);
+  pickTv(ip, '');
+};
+
+// ---- settings ----
+const ACCENTS = [['#4dafea', '#04263a'], ['#ef5a5a', '#2a0606'], ['#43d17c', '#06281a'], ['#f2b84b', '#2e1f02'], ['#a78bfa', '#1b0f3a'], ['#f472b6', '#3a0a22']];
+function applyColor() {
+  const a = ACCENTS.find(x => x[0] === S.color) || ACCENTS[0];
+  document.documentElement.style.setProperty('--accent', a[0]); document.documentElement.style.setProperty('--accentInk', a[1]);
+}
+function buildSettings() {
+  $('macIn').value = S.mac || '';
+  $('optVolKeys').classList.toggle('on', S.volKeys);
+  $('optBuzz').classList.toggle('on', S.buzz);
+  const sp = $('optSpeed'); sp.innerHTML = '';
+  for (let i = 1; i <= 5; i++) { const b = document.createElement('button'); b.textContent = i; b.className = i === S.speed ? 'sel' : ''; b.onclick = () => { S.speed = i; save(); speedLabel(); buildSettings(); }; sp.appendChild(b); }
+  const sw = $('optColor'); sw.innerHTML = '';
+  ACCENTS.forEach(([c]) => { const b = document.createElement('button'); b.style.background = c; b.className = c === S.color ? 'sel' : ''; b.onclick = () => { S.color = c; save(); applyColor(); buildSettings(); }; sw.appendChild(b); });
+  aboutTv();
+}
+function aboutTv() {
+  $('aboutTv').textContent = S.ip ? `${S.name || 'LG TV'} · ${S.ip}${tv.model ? ' · model ' + tv.model : ''}` : 'No TV chosen yet.';
+  $('macNote').textContent = S.mac ? 'Saved. The power button can turn the TV on.' : 'Filled in by itself once the TV connects. Or find it on the TV under Settings → Support → TV Information.';
+}
+$('optVolKeys').onclick = () => { S.volKeys = !S.volKeys; save(); if (NATIVE) NATIVE.setVolumeKeys(S.volKeys); buildSettings(); };
+$('optBuzz').onclick = () => { S.buzz = !S.buzz; save(); buildSettings(); buzz(); };
+$('macSave').onclick = () => {
+  const v = $('macIn').value.trim().toUpperCase();
+  if (v && !/^([0-9A-F]{2}[:-]?){5}[0-9A-F]{2}$/.test(v)) return toast('A MAC address looks like A8:23:FE:12:34:56', true);
+  S.mac = v; save(); aboutTv(); toast(v ? 'Saved' : 'Cleared');
+};
+
+// ---- Android back button + returning to the app ----
+window.__back = () => {
+  if (closeSheet()) return true;
+  if ($('kbar').classList.contains('show')) { kbClose(); return true; }
+  if (tv.state === 'pairing') { $('pairCancel').click(); return true; }
+  return false;
+};
+window.__resume = () => { if (S.ip && tv.state === 'idle') { tv.retry = 0; connect(S.ip); } };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) window.__resume(); });
+
+// ================= start =================
+applyColor(); speedLabel(); buildSettings(); renderApps(); renderInputs();
+if (NATIVE) NATIVE.setVolumeKeys(S.volKeys);
+showTab(localStorage.getItem('tvremote-tab') || 'remote');
+setStatus('idle');
+if (S.ip) connect(S.ip); else { openSheet('sheetTv'); startScan(); }
+</script>
+</body>
+</html>

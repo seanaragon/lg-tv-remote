@@ -1,0 +1,59 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Signing key
+        env:
+          KS: ${{ secrets.TVR_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/tvr.p12"
+            echo "TVR_KEYSTORE=$RUNNER_TEMP/tvr.p12" >> "$GITHUB_ENV"
+          else
+            echo "No signing key secret: the APK is signed with a throwaway debug key."
+          fi
+
+      - name: Build
+        env:
+          TVR_KEYSTORE_PASSWORD: ${{ secrets.TVR_KEYSTORE_PASSWORD }}
+          TVR_VERSION_CODE: ${{ github.run_number }}
+          TVR_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk TV-Remote.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TV-Remote-apk
+          path: TV-Remote.apk
+
+      - name: Publish as the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag -y || true
+          gh release create latest TV-Remote.apk \
+            --title "TV Remote 1.0.${{ github.run_number }}" \
+            --notes "Download **TV-Remote.apk** below and open it on your Android phone to install. Built from ${GITHUB_SHA::7}." \
+            --latest

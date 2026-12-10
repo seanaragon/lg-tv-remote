@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 108x108 adaptive icon foreground: a small remote with a round d-pad -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#1D2027" android:strokeColor="#4DAFEA" android:strokeWidth="2.5"
+        android:pathData="M42,26h24a7,7 0 0 1 7,7v42a7,7 0 0 1 -7,7h-24a7,7 0 0 1 -7,-7v-42a7,7 0 0 1 7,-7z" />
+    <path android:fillColor="#4DAFEA"
+        android:pathData="M54,36a10,10 0 1 1 0,20a10,10 0 1 1 0,-20z" />
+    <path android:fillColor="#0C0D10"
+        android:pathData="M54,42a4,4 0 1 1 0,8a4,4 0 1 1 0,-8z" />
+    <path android:fillColor="#F3F4F6" android:pathData="M45,62h5v5h-5z M58,62h5v5h-5z M45,70h5v5h-5z M58,70h5v5h-5z" />
+</vector>
