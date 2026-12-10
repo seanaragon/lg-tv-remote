@@ -14,6 +14,7 @@ import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.speech.RecognizerIntent;
+import android.util.Base64;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
@@ -26,6 +27,7 @@ import android.webkit.WebViewClient;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
@@ -49,6 +51,8 @@ import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
+import okhttp3.Call;
+import okhttp3.Callback;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -200,6 +204,27 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void wake(String mac, String ip) { new Thread(() -> wakeOnLan(mac, ip), "wol").start(); }
+
+        /** Downloads an app logo from the TV and hands it to the page as a data: URL (null if it failed). */
+        @JavascriptInterface
+        public void fetchImage(final String id, String url) {
+            Request req;
+            try { req = new Request.Builder().url(url).build(); } catch (Exception e) { js("__img", id, null); return; }
+            http.newCall(req).enqueue(new Callback() {
+                @Override public void onFailure(Call c, IOException e) { js("__img", id, null); }
+                @Override public void onResponse(Call c, Response r) {
+                    try (Response res = r) {
+                        if (!res.isSuccessful() || res.body() == null) { js("__img", id, null); return; }
+                        byte[] bytes = res.body().bytes();
+                        String type = res.header("Content-Type", "image/png");
+                        if (type == null || !type.startsWith("image/")) type = "image/png";
+                        js("__img", id, "data:" + type + ";base64," + Base64.encodeToString(bytes, Base64.NO_WRAP));
+                    } catch (Exception e) {
+                        js("__img", id, null);
+                    }
+                }
+            });
+        }
 
         @JavascriptInterface
         public void exitApp() { main.post(MainActivity.this::finish); }

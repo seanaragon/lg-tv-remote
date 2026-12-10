@@ -6,7 +6,7 @@
 <title>TV Remote</title>
 <style>
   :root {
-    --bg: #0c0d10; --panel: #15171c; --panel2: #1d2027; --edge: #262a33; --text: #f3f4f6; --dim: #8a909c;
+    --bg: #0b0c0f; --panel: #14161b; --panel2: #1b1e24; --edge: #23272f; --text: #f3f4f6; --dim: #7c8390;
     --accent: #4dafea; --accentInk: #04263a; --bad: #ef5a5a; --good: #43d17c;
     --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
@@ -16,150 +16,150 @@
   svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
   .app { position: fixed; inset: 0; display: flex; flex-direction: column; }
 
-  /* ---------- header ---------- */
-  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; flex: none; }
+  /* header */
+  header { display: flex; align-items: center; gap: 8px; padding: 12px 16px 10px; flex: none; }
   .who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); flex: none; transition: .3s; }
-  .dot.ok { background: var(--good); box-shadow: 0 0 10px var(--good); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; transition: .3s; }
+  .dot.ok { background: var(--good); box-shadow: 0 0 8px var(--good); }
   .dot.wait { background: #f2b84b; animation: blink 1s infinite; }
   @keyframes blink { 50% { opacity: .3; } }
-  .who b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .who b { display: block; font-size: 16px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .who small { display: block; color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-  .hbtn { width: 42px; height: 42px; border-radius: 14px; background: var(--panel); border: 1px solid var(--edge); display: grid; place-items: center; font-size: 20px; flex: none; }
-  .hbtn.power { color: var(--bad); }
+  .hbtn { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; flex: none; color: var(--dim); }
+  .hbtn:active { background: var(--panel); }
+  .hbtn.power { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
 
-  /* ---------- tabs ---------- */
-  nav { display: flex; gap: 6px; margin: 2px 14px 8px; padding: 4px; background: var(--panel); border: 1px solid var(--edge); border-radius: 14px; flex: none; }
-  nav button { flex: 1; height: 36px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--dim); display: flex; align-items: center; justify-content: center; gap: 7px; }
-  nav button .i { font-size: 17px; }
-  nav button.sel { background: var(--accent); color: var(--accentInk); }
-  main { flex: 1; min-height: 0; position: relative; }
-  .view { position: absolute; inset: 0; display: none; flex-direction: column; padding: 4px 14px 14px; overflow-y: auto; }
-  .view.show { display: flex; }
+  /* one scrolling page */
+  .page { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 16px 40px; scroll-behavior: smooth; }
+  .page > * + * { margin-top: 14px; }
+  .label { margin: 26px 2px 10px !important; font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--dim); text-transform: uppercase; }
 
-  /* ---------- remote ---------- */
-  .row { display: flex; gap: 10px; justify-content: space-between; align-items: center; flex: none; }
-  .key { height: 50px; flex: 1; border-radius: 16px; background: var(--panel); border: 1px solid var(--edge); display: flex; align-items: center; justify-content: center; gap: 6px;
-    font-size: 13px; font-weight: 600; color: var(--text); transition: transform .08s, background .15s; }
-  .key .i { font-size: 21px; color: var(--accent); }
-  .key.on, .key:active, .rock button:active, .dpad button:active, .pad-btns button:active { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); transform: scale(.96); }
-  .key.lit { background: var(--accent); color: var(--accentInk); } .key.lit .i { color: var(--accentInk); }
-  .dpad-wrap { flex: 1; min-height: 210px; display: grid; place-items: center; padding: 8px 0; }
-  .dpad { --d: min(74vw, 300px, 36vh); width: var(--d); height: var(--d); border-radius: 50%; position: relative; background: var(--panel); border: 1px solid var(--edge);
-    box-shadow: inset 0 0 0 calc(var(--d) * .02) var(--panel2), 0 14px 40px #0008; }
-  .dpad button.arrow { position: absolute; display: grid; place-items: center; font-size: calc(var(--d) * .12); color: var(--dim); border-radius: 50%; }
+  /* d-pad with four corner keys */
+  .dcard { position: relative; display: grid; place-items: center; padding: 8px 0; }
+  .dpad { --d: min(68vw, 280px); width: var(--d); height: var(--d); border-radius: 50%; position: relative; background: var(--panel); border: 1px solid var(--edge); }
+  .dpad button.arrow { position: absolute; display: grid; place-items: center; font-size: calc(var(--d) * .11); color: var(--dim); border-radius: 50%; }
+  .dpad button.arrow:active { color: var(--accent); }
   .dpad .up    { left: 30%; right: 30%; top: 2%; height: 28%; }
   .dpad .down  { left: 30%; right: 30%; bottom: 2%; height: 28%; }
   .dpad .left  { top: 30%; bottom: 30%; left: 2%; width: 28%; }
   .dpad .right { top: 30%; bottom: 30%; right: 2%; width: 28%; }
-  .dpad .ok { position: absolute; left: 31%; top: 31%; width: 38%; height: 38%; border-radius: 50%; background: var(--accent); color: var(--accentInk);
-    font-weight: 800; font-size: calc(var(--d) * .075); letter-spacing: .04em; box-shadow: 0 6px 22px color-mix(in srgb, var(--accent) 40%, transparent); }
-  .dpad .ok:active { transform: scale(.95); }
-  .rockers { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 10px; flex: none; margin-top: 10px; }
-  .rock { display: flex; flex-direction: column; border-radius: 20px; background: var(--panel); border: 1px solid var(--edge); overflow: hidden; }
-  .rock button { height: 56px; display: grid; place-items: center; font-size: 22px; }
-  .rock span { text-align: center; font-size: 11px; font-weight: 700; color: var(--dim); letter-spacing: .1em; padding: 2px 0; }
-  .mid { display: grid; grid-template-rows: 1fr 1fr; gap: 10px; }
-  .mid .row { gap: 10px; }
-  .mid .key { height: auto; align-self: stretch; }
-  .media { margin-top: 10px; }
-  .media .key { height: 44px; }
-  .colors { display: flex; gap: 8px; margin-top: 10px; flex: none; }
-  .colors button { flex: 1; height: 10px; border-radius: 6px; padding: 10px 0; background-clip: content-box; }
-  .mt { margin-top: 10px; }
+  .dpad .ok { position: absolute; left: 32%; top: 32%; width: 36%; height: 36%; border-radius: 50%; background: var(--panel2); border: 1px solid var(--edge);
+    font-weight: 700; font-size: calc(var(--d) * .065); letter-spacing: .06em; color: var(--text); transition: .1s; }
+  .dpad .ok:active { background: var(--accent); color: var(--accentInk); transform: scale(.96); }
+  .corner { position: absolute; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 21px; color: var(--dim); }
+  .corner:active { background: var(--panel); color: var(--accent); }
+  .corner.tl { left: 0; top: 0; } .corner.tr { right: 0; top: 0; } .corner.bl { left: 0; bottom: 0; } .corner.br { right: 0; bottom: 0; }
 
-  /* ---------- touchpad ---------- */
-  .pad-top { display: flex; gap: 8px; align-items: center; flex: none; margin-bottom: 8px; }
-  .pad-top .key { height: 40px; flex: none; padding: 0 14px; font-size: 13px; }
-  .pad-top .grow { flex: 1; }
-  .pad-area { flex: 1; min-height: 160px; border-radius: 22px; background: var(--panel); border: 1px solid var(--edge); touch-action: none; display: grid; place-items: center; position: relative; overflow: hidden; }
-  .pad-area.touch { background: color-mix(in srgb, var(--panel) 85%, var(--accent)); }
-  .pad-hint { color: var(--dim); font-size: 12.5px; text-align: center; line-height: 1.8; pointer-events: none; padding: 0 22px; }
-  .pad-hint b { color: var(--text); font-weight: 600; }
-  .pad-scroll { position: absolute; right: 0; top: 0; bottom: 0; width: 34px; border-left: 1px dashed var(--edge); display: grid; place-items: center; color: var(--dim); font-size: 16px; }
-  .pad-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 10px; flex: none; }
-  .pad-btns button { height: 54px; border-radius: 16px; background: var(--panel2); border: 1px solid var(--edge); display: flex; align-items: center; justify-content: center; gap: 7px; font-weight: 600; font-size: 14px; }
-  .pad-btns button .i { font-size: 20px; color: var(--accent); }
-  .pad-btns button.okb { background: var(--accent); color: var(--accentInk); } .pad-btns button.okb .i { color: var(--accentInk); }
+  /* control rows */
+  .ctrl { display: flex; gap: 10px; align-items: center; }
+  .pill { flex: 1; height: 52px; display: flex; align-items: center; border-radius: 26px; background: var(--panel); border: 1px solid var(--edge); overflow: hidden; }
+  .pill button { flex: 1; height: 100%; display: grid; place-items: center; font-size: 20px; }
+  .pill button:active { background: var(--panel2); color: var(--accent); }
+  .pill span { font-size: 11px; font-weight: 700; color: var(--dim); letter-spacing: .1em; display: grid; place-items: center; }
+  .pill span .i { font-size: 16px; }
+  .round { width: 52px; height: 52px; border-radius: 50%; background: var(--panel); border: 1px solid var(--edge); display: grid; place-items: center; font-size: 20px; flex: none; }
+  .round:active { background: var(--panel2); color: var(--accent); }
+  .round.lit { background: var(--accent); color: var(--accentInk); border-color: transparent; }
+  .media { justify-content: space-between; padding: 0 6px; }
+  .media button { width: 52px; height: 44px; border-radius: 22px; display: grid; place-items: center; font-size: 19px; color: var(--dim); }
+  .media button:active { background: var(--panel); color: var(--accent); }
+  .wide { flex: 1; height: 52px; border-radius: 26px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 600;
+    background: var(--panel); border: 1px solid var(--edge); }
+  .wide .i { font-size: 19px; }
+  .wide.accent { background: var(--accent); color: var(--accentInk); border-color: transparent; }
+  .wide:active { transform: scale(.98); filter: brightness(1.1); }
 
-  /* ---------- apps ---------- */
-  .sec { font-size: 12px; font-weight: 700; letter-spacing: .12em; color: var(--dim); text-transform: uppercase; margin: 6px 2px 10px; flex: none; display: flex; align-items: center; justify-content: space-between; }
-  .sec button { font-size: 12px; color: var(--accent); letter-spacing: 0; text-transform: none; font-weight: 600; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 12px 10px; flex: none; }
-  .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-  .tile .ic { width: 64px; height: 64px; border-radius: 18px; background: var(--panel2); border: 1px solid var(--edge); display: grid; place-items: center; overflow: hidden;
-    font-weight: 800; font-size: 24px; color: #fff; }
-  .tile .ic img { width: 100%; height: 100%; object-fit: cover; }
-  .tile.now .ic { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .tile span { font-size: 11.5px; color: var(--dim); text-align: center; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .inputs { display: flex; flex-wrap: wrap; gap: 8px; flex: none; margin-bottom: 16px; }
-  .chip { height: 38px; padding: 0 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--edge); font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  /* touchpad */
+  .pad-area { height: min(62vw, 270px); border-radius: 24px; background: var(--panel); border: 1px solid var(--edge); touch-action: none; display: grid; place-items: center; position: relative; overflow: hidden; }
+  .pad-area.touch { background: color-mix(in srgb, var(--panel) 88%, var(--accent)); border-color: color-mix(in srgb, var(--edge) 50%, var(--accent)); }
+  .pad-hint { color: var(--dim); font-size: 12px; text-align: center; line-height: 1.9; pointer-events: none; padding: 0 44px 0 20px; opacity: .8; }
+  .pad-scroll { position: absolute; right: 0; top: 0; bottom: 0; width: 36px; border-left: 1px solid var(--edge); display: grid; place-items: center; color: var(--dim); font-size: 15px; }
+
+  /* apps: logos only */
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .tile { aspect-ratio: 1; border-radius: 22%; background: var(--panel2); overflow: hidden; display: grid; place-items: center; font-weight: 800; font-size: 22px; color: #fff; transition: transform .1s; position: relative; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile:active { transform: scale(.92); }
+  .tile.now::after { content: ""; position: absolute; left: 50%; bottom: 6px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #0006; }
+  .inputs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { height: 36px; padding: 0 14px; border-radius: 18px; background: var(--panel); border: 1px solid var(--edge); font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 7px; color: var(--dim); }
   .chip.sel { border-color: var(--accent); color: var(--accent); }
-  .empty { color: var(--dim); font-size: 13px; text-align: center; padding: 30px 10px; line-height: 1.6; }
+  .chip:active { background: var(--panel2); }
+  .empty { color: var(--dim); font-size: 13px; text-align: center; padding: 24px 10px; line-height: 1.6; grid-column: 1 / -1; }
 
-  /* ---------- keyboard bar (sits above the phone keyboard) ---------- */
+  /* more buttons */
+  details.more { margin-top: 26px !important; }
+  details.more summary { list-style: none; color: var(--dim); font-size: 13px; font-weight: 600; text-align: center; padding: 10px; cursor: pointer; }
+  details.more summary::-webkit-details-marker { display: none; }
+  details.more[open] summary { color: var(--accent); }
+  .numgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .numgrid button { height: 52px; border-radius: 26px; background: var(--panel); border: 1px solid var(--edge); font-size: 19px; font-weight: 600; }
+  .numgrid button:active { background: var(--panel2); color: var(--accent); }
+  .colors { display: flex; gap: 10px; margin-top: 14px; }
+  .colors button { flex: 1; height: 34px; border-radius: 17px; opacity: .85; }
+  .colors button:active { opacity: 1; transform: scale(.96); }
+
+  /* keyboard bar */
   .kbar { flex: none; display: none; gap: 8px; padding: 8px 10px; background: var(--panel); border-top: 1px solid var(--edge); align-items: center; }
   .kbar.show { display: flex; }
-  .kbar input { flex: 1; min-width: 0; height: 40px; border-radius: 12px; border: 1px solid var(--edge); background: var(--panel2); color: var(--text); padding: 0 12px; font: 15px var(--ui); outline: none; }
+  .kbar input { flex: 1; min-width: 0; height: 42px; border-radius: 21px; border: 1px solid var(--edge); background: var(--panel2); color: var(--text); padding: 0 16px; font: 15px var(--ui); outline: none; }
   .kbar input:focus { border-color: var(--accent); }
-  .kbar button { height: 40px; min-width: 42px; padding: 0 10px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--edge); display: grid; place-items: center; font-size: 19px; }
-  .kbar button.go { background: var(--accent); color: var(--accentInk); border: 0; font-size: 13px; font-weight: 700; padding: 0 14px; }
-  .typebar { flex: none; display: none; margin: 0 14px 10px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 16%, var(--panel)); border: 1px solid var(--accent);
-    align-items: center; gap: 10px; font-size: 13.5px; }
+  .kbar button { height: 42px; min-width: 42px; padding: 0 10px; border-radius: 21px; display: grid; place-items: center; font-size: 19px; color: var(--dim); }
+  .kbar button.go { background: var(--accent); color: var(--accentInk); font-size: 13px; font-weight: 700; padding: 0 16px; }
+  .typebar { flex: none; display: none; margin: 0 16px 8px; padding: 8px 8px 8px 16px; border-radius: 26px; background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+    align-items: center; gap: 8px; font-size: 13.5px; }
   .typebar.show { display: flex; }
   .typebar span { flex: 1; }
-  .typebar button { height: 34px; padding: 0 12px; border-radius: 10px; background: var(--accent); color: var(--accentInk); font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .typebar button { height: 36px; padding: 0 14px; border-radius: 18px; background: var(--accent); color: var(--accentInk); font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px; }
   .typebar button .i { font-size: 16px; }
 
-  /* ---------- sheets ---------- */
+  /* sheets */
   .shade { position: fixed; inset: 0; background: #000a; z-index: 40; display: none; }
   .shade.show { display: block; }
-  .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 88%; z-index: 41; background: var(--panel); border-top: 1px solid var(--edge); border-radius: 22px 22px 0 0;
-    padding: 8px 16px 18px; overflow-y: auto; transform: translateY(105%); transition: transform .22s ease; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 88%; z-index: 41; background: var(--panel); border-top: 1px solid var(--edge); border-radius: 24px 24px 0 0;
+    padding: 8px 18px 22px; overflow-y: auto; transform: translateY(105%); transition: transform .22s ease; }
   .sheet.show { transform: none; }
-  .sheet .grab { width: 40px; height: 4px; border-radius: 3px; background: var(--edge); margin: 2px auto 12px; }
-  .sheet h2 { font-size: 18px; margin: 0 0 4px; display: flex; align-items: center; justify-content: space-between; }
-  .sheet h3 { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin: 18px 0 8px; }
+  .sheet .grab { width: 40px; height: 4px; border-radius: 3px; background: var(--edge); margin: 2px auto 14px; }
+  .sheet h2 { font-size: 18px; margin: 0 0 4px; }
+  .sheet h3 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin: 20px 0 8px; font-weight: 600; }
   .sheet p { color: var(--dim); font-size: 13px; line-height: 1.55; margin: 6px 0; }
-  .sheet p b { color: var(--text); }
+  .sheet p b { color: var(--text); font-weight: 600; }
   .field { display: flex; gap: 8px; }
-  .field input { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid var(--edge); background: var(--panel2); color: var(--text); padding: 0 12px; font: 15px var(--ui); outline: none; }
+  .field input { flex: 1; min-width: 0; height: 44px; border-radius: 22px; border: 1px solid var(--edge); background: var(--panel2); color: var(--text); padding: 0 16px; font: 15px var(--ui); outline: none; }
   .field input:focus { border-color: var(--accent); }
-  .btn { height: 44px; padding: 0 16px; border-radius: 12px; background: var(--accent); color: var(--accentInk); font-weight: 700; font-size: 14px; flex: none; display: inline-flex; align-items: center; gap: 7px; justify-content: center; }
-  .btn.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--edge); }
-  .btn.danger { background: var(--panel2); color: var(--bad); border: 1px solid var(--edge); }
+  .btn { height: 44px; padding: 0 18px; border-radius: 22px; background: var(--accent); color: var(--accentInk); font-weight: 700; font-size: 14px; flex: none; display: inline-flex; align-items: center; gap: 7px; justify-content: center; }
+  .btn.ghost { background: var(--panel2); color: var(--text); }
+  .btn.danger { background: var(--panel2); color: var(--bad); }
   .tvlist { display: flex; flex-direction: column; gap: 8px; }
-  .tvitem { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--edge); text-align: left; }
+  .tvitem { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--panel2); border: 1px solid transparent; text-align: left; }
   .tvitem .i { font-size: 22px; color: var(--accent); flex: none; }
-  .tvitem div { flex: 1; min-width: 0; } .tvitem b { display: block; font-size: 14.5px; } .tvitem small { color: var(--dim); font-size: 12px; }
+  .tvitem div { flex: 1; min-width: 0; } .tvitem b { display: block; font-size: 14.5px; font-weight: 600; } .tvitem small { color: var(--dim); font-size: 12px; }
   .tvitem.cur { border-color: var(--accent); }
-  .opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--edge); font-size: 14px; }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--edge); font-size: 14px; }
   .opt:last-child { border-bottom: 0; }
   .opt small { display: block; color: var(--dim); font-size: 12px; margin-top: 2px; }
   .switch { width: 46px; height: 26px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--edge); position: relative; flex: none; transition: .2s; }
   .switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--dim); transition: .2s; }
   .switch.on { background: var(--accent); border-color: transparent; } .switch.on::after { left: 22px; background: var(--accentInk); }
-  .seg { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--edge); }
-  .seg button { min-width: 32px; height: 30px; border-radius: 9px; font-size: 13px; font-weight: 700; color: var(--dim); }
+  .seg { display: flex; gap: 4px; padding: 3px; border-radius: 16px; background: var(--panel2); }
+  .seg button { min-width: 30px; height: 28px; border-radius: 14px; font-size: 13px; font-weight: 700; color: var(--dim); }
   .seg button.sel { background: var(--accent); color: var(--accentInk); }
   .swatches { display: flex; gap: 10px; }
-  .swatches button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; }
+  .swatches button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; }
   .swatches button.sel { border-color: var(--text); }
-  .numgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
-  .numgrid .key { height: 58px; font-size: 22px; font-weight: 700; }
 
-  /* ---------- pairing + toast ---------- */
-  .pair { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 94%, transparent); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 28px; text-align: center; }
+  /* pairing, toast, volume */
+  .pair { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 95%, transparent); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 28px; text-align: center; }
   .pair.show { display: flex; }
-  .pair .big { font-size: 64px; color: var(--accent); }
-  .pair h1 { margin: 0; font-size: 22px; }
+  .pair .big { font-size: 60px; color: var(--accent); }
+  .pair h1 { margin: 0; font-size: 21px; font-weight: 650; }
   .pair p { margin: 0; color: var(--dim); font-size: 14px; line-height: 1.6; max-width: 320px; }
   .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px); background: var(--panel2); border: 1px solid var(--edge); color: var(--text);
-    padding: 10px 16px; border-radius: 12px; font-size: 13.5px; opacity: 0; transition: .25s; z-index: 80; max-width: 88vw; text-align: center; pointer-events: none; }
+    padding: 10px 18px; border-radius: 20px; font-size: 13.5px; opacity: 0; transition: .25s; z-index: 80; max-width: 88vw; text-align: center; pointer-events: none; }
   .toast.show { opacity: 1; transform: translateX(-50%); }
   .toast.bad { border-color: var(--bad); }
-  .vol-pop { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 70; background: var(--panel2); border: 1px solid var(--edge); border-radius: 14px;
-    padding: 10px 14px; display: flex; align-items: center; gap: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; min-width: 210px; }
+  .vol-pop { position: fixed; top: 66px; left: 50%; transform: translateX(-50%); z-index: 70; background: var(--panel2); border: 1px solid var(--edge); border-radius: 20px;
+    padding: 10px 16px; display: flex; align-items: center; gap: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; min-width: 210px; }
   .vol-pop.show { opacity: 1; }
   .vol-pop .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--edge); overflow: hidden; }
   .vol-pop .bar i { display: block; height: 100%; background: var(--accent); width: 0; }
@@ -173,15 +173,9 @@
       <span class="dot" id="dot"></span>
       <span style="min-width:0"><b id="tvName">No TV yet</b><small id="tvSub">Tap to connect</small></span>
     </button>
-    <button class="hbtn power" id="powerBtn" title="Power"><svg class="i"><use href="#i-power"/></svg></button>
-    <button class="hbtn" id="setBtn" title="Settings"><svg class="i"><use href="#i-cog"/></svg></button>
+    <button class="hbtn" id="setBtn" aria-label="Settings"><svg class="i"><use href="#i-cog"/></svg></button>
+    <button class="hbtn power" id="powerBtn" aria-label="Power"><svg class="i"><use href="#i-power"/></svg></button>
   </header>
-
-  <nav>
-    <button data-tab="remote" class="sel"><svg class="i"><use href="#i-remote"/></svg>Remote</button>
-    <button data-tab="pad"><svg class="i"><use href="#i-pad"/></svg>Touchpad</button>
-    <button data-tab="apps"><svg class="i"><use href="#i-grid"/></svg>Apps</button>
-  </nav>
 
   <div class="typebar" id="typebar">
     <span>The TV wants text</span>
@@ -189,93 +183,74 @@
     <button id="tbVoice"><svg class="i"><use href="#i-mic"/></svg>Speak</button>
   </div>
 
-  <main>
-    <!-- remote -->
-    <section class="view show" id="v-remote">
-      <div class="row">
-        <button class="key" data-btn="BACK"><svg class="i"><use href="#i-back"/></svg>Back</button>
-        <button class="key" data-btn="HOME"><svg class="i"><use href="#i-home"/></svg>Home</button>
-        <button class="key" data-btn="QMENU"><svg class="i"><use href="#i-sliders"/></svg>Settings</button>
+  <main class="page" id="page">
+    <section class="dcard">
+      <button class="corner tl" data-btn="BACK" aria-label="Back"><svg class="i"><use href="#i-back"/></svg></button>
+      <button class="corner tr" data-btn="HOME" aria-label="Home"><svg class="i"><use href="#i-home"/></svg></button>
+      <button class="corner bl" data-btn="QMENU" aria-label="TV settings"><svg class="i"><use href="#i-sliders"/></svg></button>
+      <button class="corner br" id="inputBtn" aria-label="Inputs"><svg class="i"><use href="#i-input"/></svg></button>
+      <div class="dpad">
+        <button class="arrow up" data-btn="UP" data-hold aria-label="Up"><svg class="i"><use href="#i-up"/></svg></button>
+        <button class="arrow left" data-btn="LEFT" data-hold aria-label="Left"><svg class="i"><use href="#i-left"/></svg></button>
+        <button class="arrow right" data-btn="RIGHT" data-hold aria-label="Right"><svg class="i"><use href="#i-right"/></svg></button>
+        <button class="arrow down" data-btn="DOWN" data-hold aria-label="Down"><svg class="i"><use href="#i-down"/></svg></button>
+        <button class="ok" data-btn="ENTER">OK</button>
       </div>
-      <div class="dpad-wrap">
-        <div class="dpad">
-          <button class="arrow up" data-btn="UP" data-hold><svg class="i"><use href="#i-up"/></svg></button>
-          <button class="arrow left" data-btn="LEFT" data-hold><svg class="i"><use href="#i-left"/></svg></button>
-          <button class="arrow right" data-btn="RIGHT" data-hold><svg class="i"><use href="#i-right"/></svg></button>
-          <button class="arrow down" data-btn="DOWN" data-hold><svg class="i"><use href="#i-down"/></svg></button>
-          <button class="ok" data-btn="ENTER">OK</button>
-        </div>
+    </section>
+
+    <section class="ctrl">
+      <div class="pill">
+        <button data-vol="-1" data-hold aria-label="Volume down"><svg class="i"><use href="#i-minus"/></svg></button>
+        <span><svg class="i"><use href="#i-vol"/></svg></span>
+        <button data-vol="1" data-hold aria-label="Volume up"><svg class="i"><use href="#i-plus"/></svg></button>
       </div>
-      <div class="rockers">
-        <div class="rock">
-          <button data-vol="1" data-hold><svg class="i"><use href="#i-plus"/></svg></button>
-          <span>VOL</span>
-          <button data-vol="-1" data-hold><svg class="i"><use href="#i-minus"/></svg></button>
-        </div>
-        <div class="mid">
-          <div class="row">
-            <button class="key" id="muteBtn" title="Mute"><svg class="i"><use href="#i-mute"/></svg></button>
-            <button class="key" id="micBtn" title="Voice typing"><svg class="i"><use href="#i-mic"/></svg></button>
-          </div>
-          <div class="row">
-            <button class="key" id="kbBtn" title="Keyboard"><svg class="i"><use href="#i-kbd"/></svg></button>
-            <button class="key" id="numBtn" title="Numbers"><svg class="i"><use href="#i-num"/></svg></button>
-          </div>
-        </div>
-        <div class="rock">
-          <button data-btn="CHANNELUP" data-hold><svg class="i"><use href="#i-up"/></svg></button>
-          <span>CH</span>
-          <button data-btn="CHANNELDOWN" data-hold><svg class="i"><use href="#i-down"/></svg></button>
-        </div>
+      <button class="round" id="muteBtn" aria-label="Mute"><svg class="i"><use href="#i-mute"/></svg></button>
+      <div class="pill">
+        <button data-btn="CHANNELDOWN" data-hold aria-label="Channel down"><svg class="i"><use href="#i-down"/></svg></button>
+        <span>CH</span>
+        <button data-btn="CHANNELUP" data-hold aria-label="Channel up"><svg class="i"><use href="#i-up"/></svg></button>
       </div>
-      <div class="row media">
-        <button class="key" data-btn="REWIND"><svg class="i"><use href="#i-rw"/></svg></button>
-        <button class="key" data-btn="PLAY"><svg class="i"><use href="#i-play"/></svg></button>
-        <button class="key" data-btn="PAUSE"><svg class="i"><use href="#i-pause"/></svg></button>
-        <button class="key" data-btn="FASTFORWARD"><svg class="i"><use href="#i-ff"/></svg></button>
-        <button class="key" id="inputBtn" title="Input"><svg class="i"><use href="#i-input"/></svg></button>
-      </div>
+    </section>
+
+    <section class="ctrl media">
+      <button data-btn="REWIND" aria-label="Rewind"><svg class="i"><use href="#i-rw"/></svg></button>
+      <button data-btn="PLAY" aria-label="Play"><svg class="i"><use href="#i-play"/></svg></button>
+      <button data-btn="PAUSE" aria-label="Pause"><svg class="i"><use href="#i-pause"/></svg></button>
+      <button data-btn="FASTFORWARD" aria-label="Fast forward"><svg class="i"><use href="#i-ff"/></svg></button>
+    </section>
+
+    <section class="ctrl">
+      <button class="wide accent" id="micBtn"><svg class="i"><use href="#i-mic"/></svg>Speak</button>
+      <button class="wide" id="kbBtn"><svg class="i"><use href="#i-kbd"/></svg>Type</button>
+    </section>
+
+    <h4 class="label">Touchpad</h4>
+    <section class="pad-area" id="padArea">
+      <div class="pad-hint" id="padHint">Slide to move &middot; Tap to click<br>Two fingers to scroll &middot; Two-finger tap for Back</div>
+      <div class="pad-scroll" id="padScroll"><svg class="i"><use href="#i-updown"/></svg></div>
+    </section>
+
+    <h4 class="label">Apps</h4>
+    <div class="grid" id="apps"></div>
+    <div class="inputs" id="inputs"></div>
+
+    <details class="more">
+      <summary>More buttons</summary>
+      <div class="numgrid" id="numgrid"></div>
       <div class="colors">
-        <button data-btn="RED" style="background-color:#e74c3c"></button>
-        <button data-btn="GREEN" style="background-color:#2ecc71"></button>
-        <button data-btn="YELLOW" style="background-color:#f1c40f"></button>
-        <button data-btn="BLUE" style="background-color:#3498db"></button>
+        <button data-btn="RED" style="background:#e74c3c" aria-label="Red"></button>
+        <button data-btn="GREEN" style="background:#2ecc71" aria-label="Green"></button>
+        <button data-btn="YELLOW" style="background:#f1c40f" aria-label="Yellow"></button>
+        <button data-btn="BLUE" style="background:#3498db" aria-label="Blue"></button>
       </div>
-    </section>
-
-    <!-- touchpad -->
-    <section class="view" id="v-pad">
-      <div class="pad-top">
-        <button class="key" id="padSpeed">Speed 3</button>
-        <span class="grow"></span>
-        <button class="key" id="padKb"><svg class="i"><use href="#i-kbd"/></svg></button>
-        <button class="key" id="padMic"><svg class="i"><use href="#i-mic"/></svg></button>
-      </div>
-      <div class="pad-area" id="padArea">
-        <div class="pad-hint" id="padHint"><b>Move:</b> slide 1 finger &middot; <b>Click:</b> tap<br><b>Scroll:</b> slide 2 fingers, or use the strip on the right<br><b>Back:</b> tap with 2 fingers</div>
-        <div class="pad-scroll" id="padScroll"><svg class="i"><use href="#i-updown"/></svg></div>
-      </div>
-      <div class="pad-btns">
-        <button data-btn="BACK"><svg class="i"><use href="#i-back"/></svg>Back</button>
-        <button class="okb" id="padOk"><svg class="i"><use href="#i-tap"/></svg>Click</button>
-        <button data-btn="HOME"><svg class="i"><use href="#i-home"/></svg>Home</button>
-      </div>
-    </section>
-
-    <!-- apps -->
-    <section class="view" id="v-apps">
-      <div class="sec">Inputs</div>
-      <div class="inputs" id="inputs"></div>
-      <div class="sec">Apps <button id="appsRefresh">Refresh</button></div>
-      <div class="grid" id="apps"></div>
-    </section>
+    </details>
   </main>
 
   <div class="kbar" id="kbar">
-    <button id="kbClose" title="Close keyboard"><svg class="i"><use href="#i-down"/></svg></button>
+    <button id="kbClose" aria-label="Close keyboard"><svg class="i"><use href="#i-down"/></svg></button>
     <input id="kbIn" autocomplete="off" autocapitalize="sentences" spellcheck="true" enterkeyhint="go" placeholder="Type on the TV…">
-    <button id="kbDel" title="Delete"><svg class="i"><use href="#i-bksp"/></svg></button>
-    <button id="kbMic" title="Speak"><svg class="i"><use href="#i-mic"/></svg></button>
+    <button id="kbDel" aria-label="Delete"><svg class="i"><use href="#i-bksp"/></svg></button>
+    <button id="kbMic" aria-label="Speak"><svg class="i"><use href="#i-mic"/></svg></button>
     <button class="go" id="kbGo">Enter</button>
   </div>
 </div>
@@ -313,11 +288,7 @@
   <p id="aboutTv"></p>
 </section>
 
-<section class="sheet" id="sheetNum">
-  <div class="grab"></div>
-  <h2>Numbers</h2>
-  <div class="numgrid" id="numgrid"></div>
-</section>
+
 
 <div class="pair" id="pair">
   <div class="big"><svg class="i"><use href="#i-tv"/></svg></div>
@@ -616,7 +587,7 @@ $('muteBtn').onclick = () => {
   call('audio/setMute', { mute: tv.muted }).catch(() => button('MUTE'));
   if (tv.vol != null) showVol();
 };
-$('inputBtn').onclick = () => { buzz(); showTab('apps'); };
+$('inputBtn').onclick = () => { buzz(); $('inputs').scrollIntoView({ block: 'center' }); };
 
 // ---- power: off through the TV, on with Wake-on-LAN ----
 let wakeUntil = 0;
@@ -631,15 +602,6 @@ $('powerBtn').onclick = () => {
   setTimeout(tryConnect, 2500);
 };
 window.__wake = (ok, err) => { if (!ok) toast('Could not send the power-on signal: ' + err, true); };
-
-// ================= tabs =================
-function showTab(name) {
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('sel', b.dataset.tab === name));
-  document.querySelectorAll('.view').forEach(v => v.classList.toggle('show', v.id === 'v-' + name));
-  if (name === 'apps' && tv.state === 'ready' && !tv.apps.length) loadApps();
-  localStorage.setItem('tvremote-tab', name);
-}
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => { buzz(8); showTab(b.dataset.tab); });
 
 // ================= touchpad =================
 // Same feel as PC Mode's trackpad: 1 finger moves, tap clicks, 2 fingers scroll, a 2-finger tap is Back.
@@ -691,9 +653,7 @@ function padUp(e, cancel) {
 }
 padArea.addEventListener('pointerup', e => padUp(e, false));
 padArea.addEventListener('pointercancel', e => padUp(e, true));
-$('padOk').onclick = () => { buzz(); ptr('type:click\n\n'); };
-function speedLabel() { $('padSpeed').textContent = 'Speed ' + S.speed; }
-$('padSpeed').onclick = () => { buzz(8); S.speed = S.speed % 5 + 1; save(); speedLabel(); buildSettings(); };
+function speedLabel() {}
 
 // ================= keyboard + voice typing =================
 // Typing goes through a hidden-ish text box so the phone's own keyboard and autocorrect work;
@@ -726,7 +686,7 @@ function kbOpen() { $('kbar').classList.add('show'); kbReset(); kbIn.focus(); }
 function kbClose() { kbIn.blur(); $('kbar').classList.remove('show'); }
 const keep = el => { el.addEventListener('pointerdown', e => e.preventDefault()); el.addEventListener('mousedown', e => e.preventDefault()); };
 ['kbDel', 'kbGo', 'kbMic'].forEach(id => keep($(id)));
-$('kbBtn').onclick = $('padKb').onclick = $('tbType').onclick = () => { buzz(); $('kbar').classList.contains('show') && document.activeElement === kbIn ? kbClose() : kbOpen(); };
+$('kbBtn').onclick = $('tbType').onclick = () => { buzz(); $('kbar').classList.contains('show') && document.activeElement === kbIn ? kbClose() : kbOpen(); };
 $('kbClose').onclick = () => { buzz(); kbClose(); };
 $('kbDel').onclick = () => { buzz(); if (tv.state === 'ready') tvq('com.webos.service.ime/deleteCharacters', { count: 1 }); else notConnected(); };
 $('kbGo').onclick = () => { buzz(); if (tv.state === 'ready') tvq('com.webos.service.ime/sendEnterKey'); else notConnected(); kbReset(); };
@@ -755,7 +715,7 @@ window.__voice = (text, err) => {
   tvq('com.webos.service.ime/insertText', { text, replace: 0 });
   toast(tv.kbFocus || !voiceAutoEnter ? '“' + text + '” → TV' : '“' + text + '” sent. If nothing showed up, open a search box on the TV first.');
 };
-$('micBtn').onclick = $('padMic').onclick = $('tbVoice').onclick = $('kbMic').onclick = startVoice;
+$('micBtn').onclick = $('tbVoice').onclick = $('kbMic').onclick = startVoice;
 
 // ================= apps + inputs =================
 function iconUrl(u) {
@@ -765,7 +725,7 @@ function iconUrl(u) {
 function loadApps() {
   if (tv.state !== 'ready') return renderApps();
   req('com.webos.applicationManager/listLaunchPoints').then(p => {
-    tv.apps = (p.launchPoints || []).filter(a => a.title && !a.hidden).map(a => ({ id: a.id, title: a.title, icon: iconUrl(a.largeIcon || a.icon || a.mediumLargeIcon), bg: a.bgColor || a.iconColor || '' }));
+    tv.apps = (p.launchPoints || []).filter(a => a.title && !a.hidden).map(a => ({ id: a.id, title: a.title, icon: a.largeIcon || a.mediumLargeIcon || a.icon || '', bg: a.bgColor || a.iconColor || '' }));
     renderApps();
     if (tv.appId) { const a = tv.apps.find(x => x.id === tv.appId); if (a) { tv.app = a.title; setStatus('ready'); } }
   }).catch(() => renderApps());
@@ -773,20 +733,36 @@ function loadApps() {
 const COLORS = ['#e74c3c', '#e67e22', '#2ecc71', '#16a085', '#3498db', '#9b59b6', '#e84393', '#636e72'];
 function renderApps() {
   const g = $('apps'); g.innerHTML = '';
-  if (!tv.apps.length) { g.innerHTML = `<div class="empty" style="grid-column:1/-1">${tv.state === 'ready' ? 'Loading apps…' : 'Connect to your TV to see its apps.'}</div>`; return; }
+  if (!tv.apps.length) { g.innerHTML = `<div class="empty">${tv.state === 'ready' ? 'Loading apps…' : 'Connect to your TV to see its apps.'}</div>`; return; }
   tv.apps.forEach((a, i) => {
     const b = document.createElement('button'); b.className = 'tile'; b.dataset.id = a.id;
-    const ic = document.createElement('div'); ic.className = 'ic';
-    const letter = () => { ic.textContent = a.title.trim()[0].toUpperCase(); ic.style.background = a.bg || COLORS[i % COLORS.length]; };
-    if (a.icon) { const img = new Image(); img.alt = ''; img.loading = 'lazy'; img.onerror = () => { img.remove(); letter(); }; img.src = a.icon; ic.appendChild(img); if (a.bg) ic.style.background = a.bg; }
-    else letter();
-    const s = document.createElement('span'); s.textContent = a.title;
-    b.append(ic, s);
+    b.title = a.title; b.setAttribute('aria-label', a.title);
+    const letter = () => { b.textContent = a.title.trim()[0].toUpperCase(); b.style.background = a.bg || COLORS[i % COLORS.length]; };
+    letter();
+    loadLogo(a, url => { const img = new Image(); img.alt = ''; img.src = url; img.onload = () => { b.textContent = ''; b.style.background = a.bg || '#000'; b.appendChild(img); }; });
     b.onclick = () => { buzz(); call('system.launcher/launch', { id: a.id }).then(() => toast('Opening ' + a.title)).catch(() => {}); };
     g.appendChild(b);
   });
   markCurrentApp();
 }
+// App logos come from the TV. The Android app downloads them itself (the TV's https certificate can't be
+// checked by an <img>); in a desktop browser they load directly.
+const logoCache = {}, logoWait = {};
+let logoSeq = 0;
+function loadLogo(a, done) {
+  const urls = [a.icon, iconUrl(a.icon)].filter((u, i, l) => u && l.indexOf(u) === i);
+  if (!urls.length) return;
+  if (logoCache[a.id]) return done(logoCache[a.id]);
+  if (!NATIVE || !NATIVE.fetchImage) return done(urls[urls.length - 1]);
+  const tryUrl = k => {
+    if (k >= urls.length) return;
+    const id = 'logo' + (++logoSeq);
+    logoWait[id] = data => { if (data) { logoCache[a.id] = data; done(data); } else tryUrl(k + 1); };
+    NATIVE.fetchImage(id, urls[k]);
+  };
+  tryUrl(0);
+}
+window.__img = (id, data) => { const f = logoWait[id]; delete logoWait[id]; if (f) f(data); };
 function markCurrentApp() { document.querySelectorAll('#apps .tile').forEach(t => t.classList.toggle('now', t.dataset.id === tv.appId)); renderInputsSel(); }
 function loadInputs() {
   req('tv/getExternalInputList').then(p => { tv.inputs = (p.devices || []).map(d => ({ id: d.id, label: d.label || d.id, appId: d.appId })); renderInputs(); }).catch(() => renderInputs());
@@ -794,7 +770,7 @@ function loadInputs() {
 function renderInputs() {
   const w = $('inputs'); w.innerHTML = '';
   const list = [{ id: '__live', label: 'Live TV', appId: 'com.webos.app.livetv' }].concat(tv.inputs);
-  if (tv.state !== 'ready') { w.innerHTML = '<div class="empty" style="padding:6px 2px;text-align:left">Not connected.</div>'; return; }
+  if (tv.state !== 'ready') return;
   list.forEach(d => {
     const b = document.createElement('button'); b.className = 'chip'; b.dataset.app = d.appId || '';
     b.innerHTML = '<svg class="i"><use href="#i-input"/></svg>'; b.append(d.label);
@@ -808,7 +784,6 @@ function renderInputs() {
   renderInputsSel();
 }
 function renderInputsSel() { document.querySelectorAll('#inputs .chip').forEach(c => c.classList.toggle('sel', !!c.dataset.app && c.dataset.app === tv.appId)); }
-$('appsRefresh').onclick = () => { buzz(); loadApps(); loadInputs(); };
 
 // ================= sheets =================
 let openSheetId = '';
@@ -834,9 +809,8 @@ $('forgetTv').onclick = () => {
   disconnect(); tv.apps = []; tv.inputs = []; renderApps(); renderInputs(); closeSheet(); toast('Forgot this TV');
   openSheet('sheetTv'); startScan();
 };
-$('numBtn').onclick = () => { buzz(8); openSheet('sheetNum'); };
 ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DASH', '0', 'ENTER'].forEach(k => {
-  const b = document.createElement('button'); b.className = 'key';
+  const b = document.createElement('button');
   b.textContent = k === 'DASH' ? '–' : k === 'ENTER' ? 'OK' : k;
   b.onclick = () => { buzz(); button(k); };
   $('numgrid').appendChild(b);
@@ -920,7 +894,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) wind
 // ================= start =================
 applyColor(); speedLabel(); buildSettings(); renderApps(); renderInputs();
 if (NATIVE) NATIVE.setVolumeKeys(S.volKeys);
-showTab(localStorage.getItem('tvremote-tab') || 'remote');
 setStatus('idle');
 if (S.ip) connect(S.ip); else { openSheet('sheetTv'); startScan(); }
 </script>
