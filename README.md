@@ -10,13 +10,31 @@ An Android remote for LG smart TVs (webOS) that works over Wi-Fi. No IR, no PC n
 - **Power:** off over Wi-Fi, and on with Wake-on-LAN.
 - **Phone volume buttons** change the TV's volume while the app is open (can be switched off).
 
-## Install
+## Install on Android
 
-1. On your Android phone, open **[Releases → latest](../../releases/latest)** and download **TV-Remote.apk**.
-2. Open the file. If Android asks, allow your browser to **install unknown apps**.
-3. Open **TV Remote**. It searches your Wi-Fi for the TV. Pick it, then press **Accept** on the TV with the TV's own remote. You only do this once.
+1. On your Android phone, tap **[Download TV-Remote.apk](https://github.com/seanaragon/lg-tv-remote/releases/latest/download/TV-Remote.apk)**. If Chrome warns about the file, tap **Download anyway**.
+2. Open **TV-Remote.apk** from the notification or your Downloads.
+3. If Android asks, tap **Settings**, turn on **Allow from this source**, and go back.
+4. Tap **Install**, then **Open**.
+5. The app searches your Wi-Fi for the TV. Pick it, then press **Accept** on the TV with the TV's own remote. You only do this once.
 
-The phone and the TV must be on the same Wi-Fi.
+The Android app talks to the TV by itself. No PC needed.
+
+## Install on iPhone
+
+iPhones can't connect to an LG TV directly (Apple blocks the TV's self-signed certificate), so the iPhone goes through a small bridge on your PC.
+
+**On the PC (once):**
+1. Install [Node.js](https://nodejs.org) if you don't have it.
+2. Download this project (**Code → Download ZIP**) and unzip it.
+3. Double-click **`pc-bridge/start-bridge.cmd`**. A window shows an address like `http://192.168.1.20:8790`. Keep it open while you use the remote. If Windows asks about the firewall, allow **Private networks**.
+
+**On the iPhone:**
+1. Open that address in **Safari**.
+2. Tap the **Share** button, then **Add to Home Screen**, then **Add**.
+3. Open **TV Remote** from your Home Screen, pick your TV, and press **Accept** on the TV.
+
+The remote only works once it's installed. Opening it in the browser shows these steps instead. For voice typing on iPhone, tap **Speak** and use the mic on the iPhone keyboard.
 
 ## TV settings that help
 
