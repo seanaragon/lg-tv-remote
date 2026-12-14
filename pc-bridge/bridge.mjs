@@ -46,9 +46,17 @@ function encodeFrame(text, mask, opcode = 1) {
 
 // Wraps a raw socket after the upgrade; calls onText(string) for each text message.
 function wsConn(sock, mask, onText, onClose, initial) {
-  let buf = Buffer.alloc(0), frag = [], closed = false;
-  const close = () => { if (closed) return; closed = true; try { sock.end(encodeFrame(Buffer.alloc(0), mask, 8)); } catch {} sock.destroy(); onClose(); };
+  let buf = Buffer.alloc(0), frag = [], closed = false, alive = true;
+  try { sock.setKeepAlive(true, 15000); } catch {}
+  const pingTimer = setInterval(() => {
+    if (closed) return;
+    if (!alive) return close();
+    alive = false;
+    try { sock.write(encodeFrame(Buffer.alloc(0), mask, 9)); } catch { close(); }
+  }, 20000);
+  const close = () => { if (closed) return; closed = true; clearInterval(pingTimer); try { sock.end(encodeFrame(Buffer.alloc(0), mask, 8)); } catch {} sock.destroy(); onClose(); };
   const feed = d => {
+    alive = true;
     buf = Buffer.concat([buf, d]);
     for (;;) {
       if (buf.length < 2) return;
@@ -72,7 +80,7 @@ function wsConn(sock, mask, onText, onClose, initial) {
   };
   sock.on('data', feed);
   if (initial && initial.length) setImmediate(() => feed(initial));
-  sock.on('close', () => { if (!closed) { closed = true; onClose(); } });
+  sock.on('close', () => { if (!closed) { closed = true; clearInterval(pingTimer); onClose(); } });
   sock.on('error', () => {});
   return { send: t => { if (!closed) try { sock.write(encodeFrame(t, mask)); } catch {} }, close };
 }

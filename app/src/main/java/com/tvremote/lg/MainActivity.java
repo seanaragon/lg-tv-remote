@@ -11,7 +11,10 @@ import android.os.Environment;
 import android.provider.Settings;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,6 +26,8 @@ import android.speech.RecognizerIntent;
 import android.util.Base64;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -81,6 +86,7 @@ public class MainActivity extends Activity {
     private final Map<String, WebSocket> sockets = new ConcurrentHashMap<>();
     private OkHttpClient http;
     private volatile boolean volumeKeys = true;
+    private ConnectivityManager.NetworkCallback netCb;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -89,7 +95,7 @@ public class MainActivity extends Activity {
         http = buildClient();
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#0C0D10"));
+        web.setBackgroundColor(Color.parseColor("#08090D"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -102,8 +108,44 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.addJavascriptInterface(new Bridge(), "Native");
         setContentView(web);
+        boolean isNight = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        applyNativeTheme(!isNight);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        registerNetworkWatch();
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    private void registerNetworkWatch() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            netCb = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network network) { js("__resume", "net"); }
+            };
+            cm.registerDefaultNetworkCallback(netCb);
+        } catch (Exception ignored) { }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyNativeTheme(boolean light) {
+        int bg = Color.parseColor(light ? "#EDF1F7" : "#08090D");
+        if (web != null) web.setBackgroundColor(bg);
+        Window w = getWindow();
+        w.setStatusBarColor(bg);
+        w.setNavigationBarColor(bg);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(light ? mask : 0, mask);
+            }
+        } else {
+            View d = w.getDecorView();
+            int flags = d.getSystemUiVisibility();
+            int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            d.setSystemUiVisibility(light ? (flags | mask) : (flags & ~mask));
+        }
     }
 
     // LG's TV certificate is self-signed and issued for the TV itself, so it can't be checked.
@@ -124,7 +166,8 @@ public class MainActivity extends Activity {
                     .hostnameVerifier(anyHost)
                     .connectTimeout(4, TimeUnit.SECONDS)
                     .readTimeout(0, TimeUnit.MILLISECONDS)
-                    .pingInterval(20, TimeUnit.SECONDS)
+                    .pingInterval(15, TimeUnit.SECONDS)
+                    .retryOnConnectionFailure(true)
                     .build();
         } catch (Exception e) {
             return new OkHttpClient();
@@ -204,6 +247,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setVolumeKeys(boolean on) { volumeKeys = on; }
+
+        @JavascriptInterface
+        public void setTheme(boolean light) { main.post(() -> applyNativeTheme(light)); }
 
         @JavascriptInterface
         public void discover() { new Thread(MainActivity.this::ssdpSearch, "ssdp").start(); }
@@ -417,11 +463,25 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        js("__resume");
+        if (web != null) { web.onResume(); web.resumeTimers(); }
+        js("__resume", "resume");
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) js("__resume", "focus");
     }
 
     @Override
     protected void onDestroy() {
+        if (netCb != null) {
+            try {
+                ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm != null) cm.unregisterNetworkCallback(netCb);
+            } catch (Exception ignored) { }
+            netCb = null;
+        }
         for (WebSocket w : sockets.values()) w.cancel();
         sockets.clear();
         if (web != null) { web.destroy(); web = null; }
