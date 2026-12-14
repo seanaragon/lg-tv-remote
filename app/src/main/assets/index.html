@@ -666,6 +666,7 @@
   <h3>Remote</h3>
   <div class="group">
     <div class="opt"><div>Appearance</div><div class="seg" id="optTheme"></div></div>
+    <div class="opt" id="rowKeepAlive" style="display:none"><div>Stay connected<small>keep the TV linked when your screen is off</small></div><button class="switch" id="optKeepAlive"></button></div>
     <div class="opt"><div>Phone volume buttons<small>change the TV's volume while the app is open</small></div><button class="switch" id="optVolKeys"></button></div>
     <div class="opt"><div>Vibrate on press</div><button class="switch" id="optBuzz"></button></div>
     <div class="opt"><div>Touchpad speed</div><div class="seg" id="optSpeed"></div></div>
@@ -783,7 +784,7 @@ const ANDROID = /Android/i.test(navigator.userAgent);
 const INSTALLED = !!NATIVE || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 // ================= saved settings =================
-const S = Object.assign({ ip: '', name: '', mac: '', keys: {}, speed: 3, volKeys: true, buzz: true, color: '#0a84ff', theme: 'auto' },
+const S = Object.assign({ ip: '', name: '', mac: '', keys: {}, speed: 3, volKeys: true, buzz: true, keepAlive: true, color: '#0a84ff', theme: 'auto' },
   JSON.parse(localStorage.getItem('tvremote') || '{}'));
 const save = () => localStorage.setItem('tvremote', JSON.stringify(S));
 
@@ -842,50 +843,73 @@ const MANIFEST = {
 
 const tv = {
   state: 'idle',        // idle | connecting | pairing | ready
-  ip: '', urls: [], urlIdx: 0, goodUrl: '', gen: 0, connectingAt: 0, lastRx: 0, probing: false,
+  ip: '', urls: [], urlIdx: 0, goodUrl: '', gen: 0, connectingAt: 0, connT: 0, lastRx: 0, probing: false, pausedByUser: false,
   seq: 0, pending: new Map(), subs: new Map(),
   ptrReady: false, ptrOpening: false, ptrOpenT: 0, ptrQueue: [],
   vol: null, muted: false, app: '', apps: [], inputs: [], kbFocus: false,
   retry: 0, retryT: 0,
 };
 
+function syncKeepAlive(on) {
+  if (!NATIVE || !NATIVE.setKeepAlive) return;
+  NATIVE.setKeepAlive(!!(on && S.keepAlive && S.ip && !tv.pausedByUser), S.name || 'LG TV');
+}
+
+function armConnectWatchdog(gen) {
+  clearTimeout(tv.connT);
+  tv.connT = setTimeout(() => {
+    if (tv.gen !== gen || tv.state !== 'connecting') return;
+    if (tv.urlIdx + 1 < tv.urls.length) {
+      tv.urlIdx++; tv.connectingAt = Date.now();
+      armConnectWatchdog(gen);
+      sockOpen('main', tv.urls[tv.urlIdx]);
+      return;
+    }
+    sockClose('main');
+    setStatus('idle', 'Reconnecting…');
+    scheduleRetry();
+  }, 5000);
+}
+
 function setStatus(state, sub) {
   tv.state = state;
   $('dot').className = 'dot' + (state === 'ready' ? ' ok' : state === 'idle' ? '' : ' wait');
   $('tvName').textContent = S.name || (S.ip ? 'LG TV' : 'No TV yet');
-  $('tvSub').textContent = sub != null ? sub : state === 'ready' ? (tv.app || 'Connected') : state === 'idle' ? (S.ip ? 'Reconnecting…' : 'Tap to connect') : (S.keys[S.ip] ? 'Reconnecting…' : 'Connecting…');
+  $('tvSub').textContent = sub != null ? sub : state === 'ready' ? (tv.app || 'Connected') : state === 'idle' ? (tv.pausedByUser ? 'Disconnected · tap to connect' : S.ip ? 'Reconnecting…' : 'Tap to connect') : (S.keys[S.ip] ? 'Reconnecting…' : 'Connecting…');
   $('pair').classList.toggle('show', state === 'pairing');
 }
 
 function connect(ip, keepQueue) {
   ip = (ip || '').trim();
   if (!ip) return;
+  tv.pausedByUser = false;
   const sameIp = ip === tv.ip;
   disconnect(true, keepQueue && sameIp);
   if (!sameIp) tv.goodUrl = '';
-  tv.gen++; tv.ip = ip; tv.connectingAt = Date.now();
+  const gen = ++tv.gen; tv.ip = ip; tv.connectingAt = Date.now();
   const urls = [`wss://${ip}:3001`, `ws://${ip}:3000`];   // newer TVs only allow the secure port
   if (tv.goodUrl && urls.includes(tv.goodUrl)) urls.sort(u => u === tv.goodUrl ? -1 : 1);
   tv.urls = urls;
   tv.urlIdx = 0;
   setStatus('connecting');
+  armConnectWatchdog(gen);
   sockOpen('main', tv.urls[0]);
 }
 function disconnect(quiet, keepQueue) {
-  clearTimeout(tv.retryT); clearTimeout(tv.ptrOpenT);
+  clearTimeout(tv.retryT); clearTimeout(tv.ptrOpenT); clearTimeout(tv.connT);
   sockClose('main'); sockClose('ptr');
   tv.ptrReady = false; tv.ptrOpening = false; tv.probing = false;
   if (!keepQueue) tv.ptrQueue = [];
   for (const p of tv.pending.values()) { clearTimeout(p.t); p.reject(new Error('disconnected')); }
   tv.pending.clear(); tv.subs.clear();
-  if (!quiet) setStatus('idle');
+  if (!quiet) { syncKeepAlive(false); setStatus('idle'); }
 }
 function scheduleRetry() {
   clearTimeout(tv.retryT);
-  if (!S.ip) return;
-  const cap = document.hidden ? 10000 : 4000;
-  const wait = Math.min(cap, 800 * Math.pow(1.5, tv.retry++));
-  tv.retryT = setTimeout(() => { if (tv.state === 'idle') connect(S.ip, true); }, wait);
+  if (!S.ip || tv.pausedByUser) return;
+  const cap = document.hidden ? 8000 : 3500;
+  const wait = Math.min(cap, 800 * Math.pow(1.45, tv.retry++));
+  tv.retryT = setTimeout(() => { if (tv.state === 'idle' && !tv.pausedByUser) connect(S.ip, true); }, wait);
 }
 
 function register() {
@@ -914,21 +938,31 @@ window.__ws = function (id, ev, data) {
   if (ev === 'open') { tv.lastRx = Date.now(); return register(); }
   if (ev === 'error' || ev === 'close') {
     const wasReady = tv.state === 'ready' || tv.state === 'pairing';
+    clearTimeout(tv.connT);
     tv.ptrReady = false; tv.ptrOpening = false; tv.probing = false; clearTimeout(tv.ptrOpenT); sockClose('ptr');
-    if (!wasReady && tv.urlIdx + 1 < tv.urls.length && tv.state === 'connecting') { tv.urlIdx++; tv.connectingAt = Date.now(); return sockOpen('main', tv.urls[tv.urlIdx]); }
+    if (!wasReady && tv.urlIdx + 1 < tv.urls.length && tv.state === 'connecting') {
+      tv.urlIdx++; tv.connectingAt = Date.now();
+      armConnectWatchdog(tv.gen);
+      return sockOpen('main', tv.urls[tv.urlIdx]);
+    }
     for (const p of tv.pending.values()) { clearTimeout(p.t); p.reject(new Error('disconnected')); }
     tv.pending.clear(); tv.subs.clear(); tv.kbFocus = false; showTypebar();
-    setStatus('idle', wasReady ? 'Reconnecting…' : 'TV not found · retrying…');
+    setStatus('idle', tv.pausedByUser ? 'Disconnected · tap to connect' : wasReady ? 'Reconnecting…' : 'TV not found · retrying…');
     return scheduleRetry();
   }
   tv.lastRx = Date.now();
   let m; try { m = JSON.parse(data); } catch { return; }
+  if (m.id && String(m.id).startsWith('ka_')) {
+    if (tv.state === 'ready' && !tv.ptrReady) openPointer();
+    return;
+  }
   if (m.id === 'register_0') {
-    if (m.type === 'response' && m.payload && m.payload.pairingType === 'PROMPT') return setStatus('pairing', 'Waiting for Accept on the TV');
+    if (m.type === 'response' && m.payload && m.payload.pairingType === 'PROMPT') { clearTimeout(tv.connT); return setStatus('pairing', 'Waiting for Accept on the TV'); }
     if (m.type === 'registered') {
+      clearTimeout(tv.connT);
       S.keys[tv.ip] = m.payload['client-key']; S.ip = tv.ip; save();
       tv.goodUrl = tv.urls[tv.urlIdx] || '';
-      tv.retry = 0; setStatus('ready');
+      tv.retry = 0; setStatus('ready'); syncKeepAlive(true);
       return onReady();
     }
     if (m.type === 'error') {
@@ -973,7 +1007,7 @@ function onReady() {
   });
   loadApps(); loadInputs();
   req('system/getSystemInfo').then(p => {
-    if (p.modelName && !S.name) { S.name = 'LG ' + p.modelName; save(); setStatus('ready'); }
+    if (p.modelName && !S.name) { S.name = 'LG ' + p.modelName; save(); setStatus('ready'); syncKeepAlive(true); }
     tv.model = p.modelName || '';
     aboutTv();
   }).catch(() => {});
@@ -1028,6 +1062,7 @@ function ptr(s) {
     return;
   }
   if (S.ip && S.keys[S.ip] && tv.state !== 'pairing') {
+    tv.pausedByUser = false;
     queuePtr(s);
     ensureConnected(true);
     return;
@@ -1046,7 +1081,7 @@ function probeLive() {
   });
 }
 function ensureConnected(forceProbe) {
-  if (!S.ip || tv.state === 'pairing') return;
+  if (!S.ip || tv.state === 'pairing' || tv.pausedByUser) return;
   if (tv.state === 'idle') { tv.retry = 0; connect(S.ip, true); return; }
   if (tv.state === 'connecting') {
     if (Date.now() - tv.connectingAt > 2500) { tv.retry = 0; connect(S.ip, true); }
@@ -1105,7 +1140,7 @@ $('inputBtn').onclick = () => { buzz(); $('inputs').scrollIntoView({ block: 'cen
 let wakeUntil = 0;
 $('powerBtn').onclick = () => {
   buzz(25);
-  if (tv.state === 'ready') { call('system/turnOff').then(() => { toast('TV turning off'); }).catch(() => button('POWER')); return; }
+  if (tv.state === 'ready') { syncKeepAlive(false); call('system/turnOff').then(() => { toast('TV turning off'); }).catch(() => button('POWER')); return; }
   if (!S.mac) { toast('To turn the TV on, add its MAC address in Settings', true); return openSheet('sheetSet'); }
   if (NATIVE) NATIVE.wake(S.mac, S.ip || '');
   else fetch(`api/wake?mac=${encodeURIComponent(S.mac)}&ip=${encodeURIComponent(S.ip || '')}`).then(r => r.ok || window.__wake(false, 'the PC bridge refused it')).catch(() => window.__wake(false, 'the PC bridge is not running'));
@@ -1426,7 +1461,7 @@ $('shade').onclick = closeSheet;
 $('setBtn').onclick = () => { buzz(8); buildSettings(); openSheet('sheetSet'); };
 $('whoBtn').onclick = () => {
   buzz(8);
-  if (S.ip && tv.state === 'idle') { connect(S.ip); return; }
+  if (S.ip && tv.state !== 'ready' && tv.state !== 'pairing') { tv.pausedByUser = false; tv.retry = 0; connect(S.ip, true); return; }
   openSheet('sheetTv'); startScan();
 };
 $('changeTv').onclick = () => { openSheet('sheetTv'); startScan(); };
@@ -1524,6 +1559,10 @@ function buildSettings() {
     b.onclick = () => { buzz(8); S.theme = v; save(); applyTheme(); buildSettings(); };
     th.appendChild(b);
   });
+  if (NATIVE && NATIVE.setKeepAlive) {
+    $('rowKeepAlive').style.display = '';
+    $('optKeepAlive').classList.toggle('on', S.keepAlive);
+  }
   $('optVolKeys').classList.toggle('on', S.volKeys);
   $('optBuzz').classList.toggle('on', S.buzz);
   const sp = $('optSpeed'); sp.innerHTML = '';
@@ -1539,6 +1578,7 @@ function aboutTv() {
   $('aboutTv').textContent = ver ? `${base} · v${ver}` : base;
   $('macNote').textContent = S.mac ? 'Saved. The power button can turn the TV on.' : 'Filled in by itself once the TV connects. Or find it on the TV under Settings → Support → TV Information.';
 }
+$('optKeepAlive').onclick = () => { S.keepAlive = !S.keepAlive; save(); syncKeepAlive(tv.state === 'ready'); buildSettings(); };
 $('optVolKeys').onclick = () => { S.volKeys = !S.volKeys; save(); if (NATIVE) NATIVE.setVolumeKeys(S.volKeys); buildSettings(); };
 $('optBuzz').onclick = () => { S.buzz = !S.buzz; save(); buildSettings(); buzz(); };
 $('macSave').onclick = () => {
@@ -1555,6 +1595,7 @@ window.__back = () => {
   if (tv.state === 'pairing') { $('pairCancel').click(); return true; }
   return false;
 };
+window.__userDisconnect = () => { tv.pausedByUser = true; disconnect(false); };
 window.__resume = () => { ensureConnected(true); checkUpdate(false); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ensureConnected(true); });
 window.addEventListener('pageshow', () => ensureConnected(true));

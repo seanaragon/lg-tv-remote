@@ -53,6 +53,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -84,15 +85,21 @@ public class MainActivity extends Activity {
     private WebView web;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, WebSocket> sockets = new ConcurrentHashMap<>();
+    private final Map<String, Long> sockTokens = new ConcurrentHashMap<>();
+    private final AtomicLong sockSeq = new AtomicLong(0);
+    private final AtomicLong kaSeq = new AtomicLong(0);
     private OkHttpClient http;
     private OkHttpClient netHttp;
     private volatile boolean volumeKeys = true;
+    private volatile boolean keepAliveOn = false;
     private ConnectivityManager.NetworkCallback netCb;
+    private static volatile MainActivity activeInstance;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        activeInstance = this;
         http = buildClient();
         netHttp = new OkHttpClient.Builder()
                 .connectTimeout(6, TimeUnit.SECONDS)
@@ -199,20 +206,31 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface
         public void open(final String id, String url) {
+            final long tok = sockSeq.incrementAndGet();
+            sockTokens.put(id, tok);
             WebSocket old = sockets.remove(id);
             if (old != null) old.cancel();
             Request req = new Request.Builder().url(url).build();
             WebSocket ws = http.newWebSocket(req, new WebSocketListener() {
-                @Override public void onOpen(WebSocket w, Response r) { if (sockets.get(id) == w) js("__ws", id, "open", ""); }
-                @Override public void onMessage(WebSocket w, String text) { if (sockets.get(id) == w) js("__ws", id, "msg", text); }
+                private boolean current() { return Long.valueOf(tok).equals(sockTokens.get(id)); }
+                @Override public void onOpen(WebSocket w, Response r) { if (current()) js("__ws", id, "open", ""); }
+                @Override public void onMessage(WebSocket w, String text) { if (current()) js("__ws", id, "msg", text); }
                 @Override public void onClosed(WebSocket w, int code, String reason) {
-                    if (sockets.remove(id, w)) js("__ws", id, "close", reason == null ? "" : reason);
+                    if (current()) {
+                        sockets.remove(id, w);
+                        js("__ws", id, "close", reason == null ? "" : reason);
+                    }
                 }
                 @Override public void onFailure(WebSocket w, Throwable t, Response r) {
-                    if (sockets.remove(id, w)) js("__ws", id, "error", t == null ? "error" : String.valueOf(t.getMessage()));
+                    if (current()) {
+                        sockets.remove(id, w);
+                        if ("main".equals(id)) try { http.connectionPool().evictAll(); } catch (Exception ignored) { }
+                        js("__ws", id, "error", t == null ? "error" : String.valueOf(t.getMessage()));
+                    }
                 }
             });
-            sockets.put(id, ws);
+            if (Long.valueOf(tok).equals(sockTokens.get(id))) sockets.put(id, ws);
+            else ws.cancel();
         }
 
         @JavascriptInterface
@@ -223,6 +241,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void close(String id) {
+            sockTokens.remove(id);
             WebSocket w = sockets.remove(id);
             if (w != null) w.close(1000, "bye");
         }
@@ -256,6 +275,12 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setTheme(boolean light) { main.post(() -> applyNativeTheme(light)); }
+
+        @JavascriptInterface
+        public void setKeepAlive(boolean on, String tvName) {
+            keepAliveOn = on;
+            main.post(() -> updateKeepAliveService(on, tvName));
+        }
 
         @JavascriptInterface
         public void discover() { new Thread(MainActivity.this::ssdpSearch, "ssdp").start(); }
@@ -297,6 +322,44 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void checkUpdate() { checkLatestRelease(); }
+    }
+
+    private void updateKeepAliveService(boolean on, String tvName) {
+        try {
+            if (on) {
+                Intent i = new Intent(this, KeepAliveService.class)
+                        .setAction(KeepAliveService.ACTION_START)
+                        .putExtra(KeepAliveService.EXTRA_TV_NAME, tvName == null ? "LG TV" : tvName);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+                else startService(i);
+            } else {
+                stopService(new Intent(this, KeepAliveService.class));
+            }
+        } catch (Exception ignored) { }
+    }
+
+    static void nativeKeepAliveTick() {
+        MainActivity a = activeInstance;
+        if (a == null || !a.keepAliveOn) return;
+        WebSocket w = a.sockets.get("main");
+        if (w != null) {
+            String msg = "{\"type\":\"request\",\"id\":\"ka_" + a.kaSeq.incrementAndGet() + "\",\"uri\":\"ssap://audio/getVolume\"}";
+            if (!w.send(msg)) {
+                a.sockets.remove("main", w);
+                try { a.http.connectionPool().evictAll(); } catch (Exception ignored) { }
+                a.js("__resume", "ka");
+            }
+        } else {
+            try { a.http.connectionPool().evictAll(); } catch (Exception ignored) { }
+            a.js("__resume", "ka");
+        }
+    }
+
+    static void onUserDisconnect() {
+        MainActivity a = activeInstance;
+        if (a == null) return;
+        a.keepAliveOn = false;
+        a.js("__userDisconnect");
     }
 
     private static int parseIntSafe(String s) {
@@ -526,6 +589,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        keepAliveOn = false;
+        if (activeInstance == this) activeInstance = null;
+        try { stopService(new Intent(this, KeepAliveService.class)); } catch (Exception ignored) { }
         if (netCb != null) {
             try {
                 ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -533,6 +599,7 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { }
             netCb = null;
         }
+        sockTokens.clear();
         for (WebSocket w : sockets.values()) w.cancel();
         sockets.clear();
         if (web != null) { web.destroy(); web = null; }
