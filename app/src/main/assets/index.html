@@ -499,6 +499,29 @@
   }
   .pair h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
   .pair p { margin: 0; color: var(--dim); font-size: 14px; line-height: 1.6; max-width: 320px; }
+  .upd-modal {
+    position: fixed; inset: 0; z-index: 75; display: none; align-items: center; justify-content: center; padding: 24px;
+    background: var(--shade); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  .upd-modal.show { display: flex; }
+  .upd-card {
+    width: 100%; max-width: 330px; padding: 24px 20px 20px; border-radius: 32px; text-align: center;
+    background: var(--sheet-bg); border: 1px solid var(--edge); box-shadow: var(--shadow);
+    backdrop-filter: blur(34px) saturate(190%); -webkit-backdrop-filter: blur(34px) saturate(190%);
+    animation: popIn .28s var(--spring);
+  }
+  @keyframes popIn { from { opacity: 0; transform: scale(.9) translateY(12px); } to { opacity: 1; transform: none; } }
+  .upd-ico {
+    width: 60px; height: 60px; margin: 0 auto 14px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 28px; color: var(--accentInk);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 84%, #fff) 0%, var(--accent) 100%);
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 38%, transparent), inset 0 1.5px 0 rgba(255, 255, 255, .45);
+  }
+  .upd-card h2 { margin: 0 0 6px; font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+  .upd-card p { margin: 0 0 18px; color: var(--dim); font-size: 14px; line-height: 1.5; }
+  .upd-card p b { color: var(--text); font-weight: 650; }
+  .upd-actions { display: flex; gap: 10px; }
+  .upd-actions .btn { flex: 1; height: 48px; font-size: 15px; }
   .toast {
     position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom));
     transform: translateX(-50%) translateY(20px) scale(.96);
@@ -652,6 +675,7 @@
   <div class="field" style="flex-wrap:wrap">
     <button class="btn ghost" id="changeTv">Change TV</button>
     <button class="btn danger" id="forgetTv">Forget pairing</button>
+    <button class="btn ghost" id="checkUpdBtn" style="display:none">Check for update</button>
   </div>
   <p id="aboutTv"></p>
 </section>
@@ -694,6 +718,17 @@
   <p>Your TV is asking whether to allow this remote. Use the TV's own remote to choose <b style="color:var(--text)">Accept</b>. You only do this once.</p>
   <button class="btn ghost" id="pairCancel">Cancel</button>
 </div>
+<div class="upd-modal" id="updModal" role="dialog" aria-modal="true" aria-labelledby="updTitle">
+  <div class="upd-card">
+    <div class="upd-ico"><svg class="i"><use href="#i-dl"/></svg></div>
+    <h2 id="updTitle">Update available</h2>
+    <p id="updMsg">A newer version of TV Remote is ready to install.</p>
+    <div class="upd-actions">
+      <button class="btn ghost" id="updLater">Later</button>
+      <button class="btn" id="updNow">Update now</button>
+    </div>
+  </div>
+</div>
 <div class="vol-pop" id="volPop"><svg class="i" style="font-size:18px;color:var(--accent)"><use href="#i-vol"/></svg><div class="bar"><i id="volFill"></i></div><b id="volNum">0</b></div>
 <div class="toast" id="toast"></div>
 
@@ -733,6 +768,7 @@
     <symbol id="i-tv" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8M12 18v3"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a6.8 6.8 0 0 0 11 11z"/></symbol>
+    <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/></symbol>
   </defs>
 </svg>
 
@@ -1498,7 +1534,9 @@ function buildSettings() {
   aboutTv();
 }
 function aboutTv() {
-  $('aboutTv').textContent = S.ip ? `${S.name || 'LG TV'} · ${S.ip}${tv.model ? ' · model ' + tv.model : ''}` : 'No TV chosen yet.';
+  const ver = NATIVE && NATIVE.version ? NATIVE.version() : '';
+  const base = S.ip ? `${S.name || 'LG TV'} · ${S.ip}${tv.model ? ' · model ' + tv.model : ''}` : 'No TV chosen yet.';
+  $('aboutTv').textContent = ver ? `${base} · v${ver}` : base;
   $('macNote').textContent = S.mac ? 'Saved. The power button can turn the TV on.' : 'Filled in by itself once the TV connects. Or find it on the TV under Settings → Support → TV Information.';
 }
 $('optVolKeys').onclick = () => { S.volKeys = !S.volKeys; save(); if (NATIVE) NATIVE.setVolumeKeys(S.volKeys); buildSettings(); };
@@ -1511,12 +1549,13 @@ $('macSave').onclick = () => {
 
 // ---- Android back button + returning to the app ----
 window.__back = () => {
+  if ($('updModal').classList.contains('show')) { $('updModal').classList.remove('show'); return true; }
   if (closeSheet()) return true;
   if ($('kbar').classList.contains('show')) { kbClose(); return true; }
   if (tv.state === 'pairing') { $('pairCancel').click(); return true; }
   return false;
 };
-window.__resume = () => ensureConnected(true);
+window.__resume = () => { ensureConnected(true); checkUpdate(false); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) ensureConnected(true); });
 window.addEventListener('pageshow', () => ensureConnected(true));
 window.addEventListener('focus', () => ensureConnected(true));
@@ -1542,26 +1581,78 @@ if (NATIVE) NATIVE.setVolumeKeys(S.volKeys);
 setStatus('idle');
 if (S.ip) connect(S.ip); else { openSheet('sheetTv'); startScan(); }
 
-// Android app: check GitHub for a newer build and offer a one-tap update (installs over this one)
+// Android app: check GitHub for a newer build and pop up an update prompt automatically
 const APK_URL = 'https://github.com/seanaragon/lg-tv-remote/releases/latest/download/TV-Remote.apk';
-function checkUpdate() {
+let updManual = false, updLastCheck = 0, updPoppedVer = '', updLatestVer = '';
+function cmpVer(a, b) {
+  const pa = String(a || '').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b || '').split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+function checkUpdate(manual) {
   if (!NATIVE || !NATIVE.update) return;
-  const mine = +((NATIVE.version() || '').split('.')[2] || 0);
+  if (!manual && Date.now() - updLastCheck < 180000) return;
+  updLastCheck = Date.now();
+  updManual = !!manual;
+  if (NATIVE.checkUpdate) { NATIVE.checkUpdate(); return; }
+  const cur = NATIVE.version ? (NATIVE.version() || '') : '';
   fetch('https://api.github.com/repos/seanaragon/lg-tv-remote/releases/latest', { cache: 'no-store' })
     .then(r => r.ok ? r.json() : null).then(j => {
-      const m = j && /(\d+)\.(\d+)\.(\d+)/.exec(j.name || ''); if (!m) return;
-      if (+m[3] > mine) { $('updTxt').textContent = 'Version ' + m[0] + ' is ready'; $('updbar').classList.add('show'); }
-    }).catch(() => {});
+      const m = j && /(\d+\.\d+\.\d+)/.exec(j.name || '');
+      if (!m) return window.__updateCheck(null, cur);
+      window.__updateCheck(cmpVer(m[1], cur) > 0 ? m[1] : '', cur);
+    }).catch(() => window.__updateCheck(null, cur));
 }
-$('updBtn').onclick = () => { buzz(); $('updTxt').textContent = 'Downloading…'; NATIVE.update(APK_URL); };
-window.__update = st => {
-  if (st === 'allow') { $('updTxt').textContent = 'Allow “Install unknown apps”, then tap Update again'; }
-  else if (st === 'downloading') toast('Downloading the update…');
-  else if (st === 'install') { $('updTxt').textContent = 'Tap Update on the Android screen'; }
-  else { $('updTxt').textContent = 'Update failed. Try again'; }
+window.__updateCheck = (latest, current) => {
+  const manual = updManual; updManual = false;
+  if (latest === null) { if (manual) toast('Could not check for updates right now', true); return; }
+  if (!latest) { if (manual) toast('You are on the latest version' + (current ? ' (' + current + ')' : '')); return; }
+  updLatestVer = latest;
+  $('updTxt').textContent = 'Version ' + latest + ' is ready';
+  $('updbar').classList.add('show');
+  $('updMsg').innerHTML = `Version <b>${latest}</b> is ready to install${current ? ` (you have ${current})` : ''}.`;
+  $('updNow').textContent = 'Update now';
+  if (manual || updPoppedVer !== latest) {
+    updPoppedVer = latest;
+    closeSheet();
+    $('updModal').classList.add('show');
+  }
 };
-checkUpdate();
-window.addEventListener('focus', () => { if (!$('updbar').classList.contains('show')) checkUpdate(); });
+function triggerUpdate() {
+  buzz();
+  $('updTxt').textContent = 'Downloading…';
+  $('updNow').textContent = 'Downloading…';
+  $('updMsg').textContent = 'Downloading TV Remote ' + (updLatestVer || 'update') + '…';
+  NATIVE.update(APK_URL);
+}
+$('updBtn').onclick = $('updNow').onclick = triggerUpdate;
+$('updLater').onclick = () => { buzz(8); $('updModal').classList.remove('show'); };
+if (NATIVE && NATIVE.update) {
+  $('checkUpdBtn').style.display = '';
+  $('checkUpdBtn').onclick = () => { buzz(8); toast('Checking for updates…'); checkUpdate(true); };
+}
+window.__update = st => {
+  if (st === 'allow') {
+    const msg = 'Allow “Install unknown apps”, then tap Update again';
+    $('updTxt').textContent = msg; $('updMsg').textContent = msg; $('updNow').textContent = 'Update now';
+  } else if (st === 'downloading') {
+    toast('Downloading the update…');
+  } else if (st === 'install') {
+    const msg = 'Tap Update on the Android screen';
+    $('updTxt').textContent = msg; $('updMsg').textContent = msg; $('updNow').textContent = 'Install';
+    $('updModal').classList.remove('show');
+  } else {
+    const msg = 'Update failed. Try again';
+    $('updTxt').textContent = msg; $('updMsg').textContent = msg; $('updNow').textContent = 'Try again';
+  }
+};
+checkUpdate(false);
+window.addEventListener('focus', () => checkUpdate(false));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(false); });
 </script>
 </body>
 </html>

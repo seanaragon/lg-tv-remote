@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, WebSocket> sockets = new ConcurrentHashMap<>();
     private OkHttpClient http;
+    private OkHttpClient netHttp;
     private volatile boolean volumeKeys = true;
     private ConnectivityManager.NetworkCallback netCb;
 
@@ -93,6 +94,11 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         http = buildClient();
+        netHttp = new OkHttpClient.Builder()
+                .connectTimeout(6, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .build();
 
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#08090D"));
@@ -288,6 +294,51 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void update(String url) { main.post(() -> startUpdate(url)); }
+
+        @JavascriptInterface
+        public void checkUpdate() { checkLatestRelease(); }
+    }
+
+    private static int parseIntSafe(String s) {
+        try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); } catch (Exception e) { return 0; }
+    }
+
+    private static int compareVersions(String a, String b) {
+        String[] pa = a.split("\\."), pb = b.split("\\.");
+        int n = Math.max(pa.length, pb.length);
+        for (int i = 0; i < n; i++) {
+            int va = i < pa.length ? parseIntSafe(pa[i]) : 0;
+            int vb = i < pb.length ? parseIntSafe(pb[i]) : 0;
+            if (va != vb) return Integer.compare(va, vb);
+        }
+        return 0;
+    }
+
+    /** Checks the public GitHub release page directly (avoids the 60/hr unauthenticated api.github.com limit). */
+    private void checkLatestRelease() {
+        String cur = "";
+        try { cur = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+        final String current = cur == null ? "" : cur;
+        Request req = new Request.Builder()
+                .url("https://github.com/seanaragon/lg-tv-remote/releases/latest")
+                .header("User-Agent", "TV-Remote-Android/" + current)
+                .header("Cache-Control", "no-cache")
+                .build();
+        netHttp.newCall(req).enqueue(new Callback() {
+            @Override public void onFailure(Call c, IOException e) { js("__updateCheck", null, current); }
+            @Override public void onResponse(Call c, Response r) {
+                try (Response res = r) {
+                    if (!res.isSuccessful() || res.body() == null) { js("__updateCheck", null, current); return; }
+                    String body = res.body().string();
+                    Matcher m = Pattern.compile("TV Remote\\s+(\\d+\\.\\d+\\.\\d+)").matcher(body);
+                    if (!m.find()) { js("__updateCheck", null, current); return; }
+                    String latest = m.group(1);
+                    js("__updateCheck", compareVersions(latest, current) > 0 ? latest : "", current);
+                } catch (Exception e) {
+                    js("__updateCheck", null, current);
+                }
+            }
+        });
     }
 
     // ---- in-app update: download the new APK and hand it to Android's installer ----
