@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
                 .build();
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#08090D"));
+        web.setBackgroundColor(Color.parseColor("#050608"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -141,7 +141,7 @@ public class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     private void applyNativeTheme(boolean light) {
-        int bg = Color.parseColor(light ? "#EDF1F7" : "#08090D");
+        int bg = Color.parseColor(light ? "#F1F3F7" : "#050608");
         if (web != null) web.setBackgroundColor(bg);
         Window w = getWindow();
         w.setStatusBarColor(bg);
